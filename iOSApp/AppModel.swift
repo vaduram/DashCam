@@ -57,7 +57,8 @@ final class AppModel {
     private let client: CameraClient
     private let session: CameraSession
     private let library: RecordingLibrary
-    private let downloader = FileDownloader()
+    private let downloader: FileDownloader
+    private let link: CameraLink
     private var heartbeat: Task<Void, Never>?
     private var thumbnailWorker: Task<Void, Never>?
     private var settingsAttempt = 0
@@ -69,12 +70,16 @@ final class AppModel {
     init(arguments: [String]) {
         let isDemo = arguments.contains("-demo")
         let screen = arguments.firstIndex(of: "-screen").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
-        let transport: any CameraTransport = isDemo ? DemoCamera() : URLSessionTransport()
+        let downloader = FileDownloader()
+        let link = CameraLink(delegate: downloader)
+        let transport: any CameraTransport = isDemo ? DemoCamera() : URLSessionTransport(link: link)
         let client = CameraClient(transport: transport)
         // Set while the camera is out of recording, so that a run which was killed in that state is noticed.
         let mustRestore = !isDemo && UserDefaults.standard.bool(forKey: Self.mustRestoreKey)
         self.isDemo = isDemo
         self.client = client
+        self.downloader = downloader
+        self.link = link
         session = CameraSession(client: client, mustRestore: mustRestore)
         library = RecordingLibrary(directory: Self.recordingsDirectory)
         recordingNotRestored = mustRestore
@@ -326,6 +331,8 @@ final class AppModel {
         guard canStream else { return nil }
         isStreaming = true
         thumbnailWorker?.cancel()
+        // The player opens sockets of its own; the app lets go of its idle one first.
+        link.hangUp()
         return client.endpoint.fileURL(file)
     }
 
@@ -460,9 +467,10 @@ final class AppModel {
         transfers[file.id] = .running(0)
         let url = client.endpoint.fileURL(file)
         let downloader = downloader
+        let link = link
         do {
             let downloaded = try await client.whileIdle {
-                try await downloader.download(url, expectedSize: file.size) { fraction in
+                try await downloader.download(url, in: link.session, expectedSize: file.size) { fraction in
                     Task { @MainActor in
                         self.report(fraction, for: file)
                     }
@@ -566,8 +574,12 @@ final class AppModel {
                 let got = received.formatted(.byteCount(style: .file))
                 let whole = expected.formatted(.byteCount(style: .file))
                 return String(localized: "The download stopped early: \(got) of \(whole) arrived.")
-            case .interrupted:
-                return String(localized: "The download was interrupted.")
+            case .interrupted(let reason, let received):
+                let got = received.formatted(.byteCount(style: .file))
+                guard let reason else {
+                    return String(localized: "The download was interrupted after \(got).")
+                }
+                return String(localized: "The download was interrupted after \(got): \(reason)")
             }
         }
         return error.localizedDescription

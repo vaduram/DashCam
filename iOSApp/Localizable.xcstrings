@@ -791,12 +791,22 @@
         }
       }
     },
-    "The download was interrupted." : {
+    "The download was interrupted after %@." : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stahování se přerušilo."
+            "value" : "Stahování se přerušilo po %@."
+          }
+        }
+      }
+    },
+    "The download was interrupted after %@: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stahování se přerušilo po %1$@: %2$@"
           }
         }
       }
@@ -817,6 +827,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Záznam se nepodařilo přehrát"
+          }
+        }
+      }
+    },
+    "The recording did not start within %lld seconds." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záznam se do %lld sekund nerozběhl."
           }
         }
       }

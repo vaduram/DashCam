@@ -18,8 +18,9 @@ recording when it connects and starts it again when you tap Done or leave the ap
 before. If it cannot reach the camera at that moment, it says so on the Camera tab, and keeps saying so after a
 restart of the app until the recording runs.
 
-The camera gets one request at a time. While a file downloads or a clip plays from the camera, the app sends
-nothing else, the heartbeat included.
+The camera gets one request at a time, and commands and downloads share one socket. While a file downloads or a
+clip plays from the camera, the app sends nothing else, the heartbeat included. A clip plays from the camera only
+after a tap on Play; the app closes its own socket first, because the player opens its own.
 
 ## Protected recordings
 
@@ -73,26 +74,30 @@ opens that screen.
 swift test --package-path Packages/DashCamCore
 ```
 
-## Not yet tried on the camera
+## On the camera
 
-The app has not met a real camera, and its screens have not been compiled. On the first run check, in this
-order:
+Confirmed on a LAMAX T10: Connect lists the recordings, and the rows get their pictures (`cmd=4001`).
 
-1. Connect lists the recordings. If it fails, the alert shows the command and the status the camera returned.
-2. The camera's display shows it stopped recording, and Done starts it again.
-3. The rows get their pictures (`cmd=4001`).
-4. A clip plays straight from the camera. If the camera's file server cannot serve parts of a file, the player
-   fails and the screen says to download the clip. Try the player's full-screen button too, here and on a
-   downloaded clip: the video must keep playing.
-5. A download completes and plays.
-6. A clip the camera protected shows the Locked badge, and the Protected filter appears. Note the folder the
+Not confirmed yet. Check in this order:
+
+1. A download completes and plays. If it breaks off, the alert tells how much arrived and the system's reason
+   with its error code.
+2. Play on a clip plays it straight from the camera. If nothing plays within 30 seconds, the screen says to
+   download the clip and shows the reason. Try the player's full-screen button too, here and on a downloaded
+   clip: the video must keep playing.
+3. The camera's display shows it stopped recording, and Done starts it again.
+4. A clip the camera protected shows the Locked badge, and the Protected filter appears. Note the folder the
    camera keeps such clips in, and the one for parking clips.
-7. Delete from the camera removes the file; the camera may refuse the request in the form the app sends it
+5. Delete from the camera removes the file; the camera may refuse the request in the form the app sends it
    (`str=A:%5C...`).
-8. Settings lists the camera's menu, a change holds after the camera restarts, and recording starts again after
+6. Settings lists the camera's menu, a change holds after the camera restarts, and recording starts again after
    Done.
-9. Set from iPhone sets the camera's clock.
-10. Leaving the app while connected starts the recording again, also from the Settings screen.
-11. A long download is not cut off: the camera may drop the Wi-Fi when the heartbeat stops.
-12. The first Connect after the installation: iOS asks for the local network, and the request made while the
+7. Set from iPhone sets the camera's clock.
+8. Leaving the app while connected starts the recording again, also from the Settings screen.
+9. A long download is not cut off: the camera may drop the Wi-Fi when the heartbeat stops.
+10. The first Connect after the installation: iOS asks for the local network, and the request made while the
     question is on screen may fail. The second Connect should work.
+
+By Novatek's guide the camera's file server also answers a browser: `http://192.168.1.254` in Safari, on the
+camera's Wi-Fi, should list the card (not tried on the T10). A clip that plays there shows that the camera hands
+files out to an iPhone.

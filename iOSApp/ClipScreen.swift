@@ -7,10 +7,16 @@ import SwiftUI
 @MainActor
 @Observable
 final class ClipPlayer {
+    /// Seconds a clip gets to become playable. A player the camera does not answer waits without ever failing.
+    static let patience = 30
+
     let player: AVPlayer
     private(set) var hasFailed = false
+    /// The system's description of the failure with its error code; nil when the clip just never became playable.
+    private(set) var failure: String?
     private(set) var pictureHeight: Int?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+    @ObservationIgnored private var watchdog: Task<Void, Never>?
 
     init(url: URL) {
         // The camera's Wi-Fi has no internet; without the ban the player may look for the camera over mobile data.
@@ -19,8 +25,10 @@ final class ClipPlayer {
         observations = [
             item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
                 let hasFailed = item.status == .failed
+                let failure = (item.error as NSError?).map { "\($0.localizedDescription) (\($0.domain) \($0.code))" }
                 Task { @MainActor [weak self] in
                     if hasFailed {
+                        self?.failure = failure
                         self?.hasFailed = true
                     }
                 }
@@ -40,10 +48,18 @@ final class ClipPlayer {
         // The default audio session is silent while the ring switch is off.
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         player.play()
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ClipPlayer.patience))
+            guard let self, !Task.isCancelled, self.player.currentItem?.status != .readyToPlay else { return }
+            self.hasFailed = true
+        }
     }
 
     /// Also lets go of the clip: a player that is only paused keeps its connection to the camera.
     func stop() {
+        watchdog?.cancel()
+        watchdog = nil
         observations = []
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -59,6 +75,7 @@ struct ClipScreen: View {
     @State private var clip: ClipPlayer?
     @State private var photo: UIImage?
     @State private var cannotPlay = false
+    @State private var playFailure: String?
     @State private var asksToDelete = false
 
     var body: some View {
@@ -77,7 +94,6 @@ struct ClipScreen: View {
         }
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: start)
         .onDisappear(perform: stop)
         .task {
             if file.kind == .photo {
@@ -91,6 +107,7 @@ struct ClipScreen: View {
         }
         .onChange(of: clip?.hasFailed) { _, hasFailed in
             if hasFailed == true {
+                playFailure = clip?.failure
                 stop()
                 cannotPlay = true
             }
@@ -199,6 +216,17 @@ struct ClipScreen: View {
     @ViewBuilder private var note: some View {
         if cannotPlay {
             QuietLine("The camera cannot play this recording directly. Download it.", systemImage: "exclamationmark.triangle")
+            Group {
+                if let playFailure {
+                    Text(verbatim: playFailure)
+                } else {
+                    Text("The recording did not start within \(ClipPlayer.patience) seconds.")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
         } else if clip != nil {
             QuietLine("Playing straight from the camera.", systemImage: "wifi")
         } else if file.kind == .video, model.hasPendingTransfers {
