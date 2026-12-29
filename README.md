@@ -1,0 +1,98 @@
+# DashCam
+
+An iPhone app for a dash camera with a Novatek chip (written for the LAMAX T10). It lists the recordings on the
+camera's card with their pictures, plays them straight from the camera, downloads them to the phone, deletes them
+from the camera, and changes the camera's settings.
+
+The app talks to one address only, the camera's (`192.168.1.254`). It has no analytics and no third-party code.
+Downloaded recordings stay in `Documents/Recordings` on the phone, which the Files app shows under "On My iPhone".
+
+## How it talks to the camera
+
+The camera runs the Novatek Wi-Fi command set: `http://192.168.1.254/?custom=1&cmd=<number>` answers in XML, and
+its file server hands out the files over plain HTTP. The commands come from Novatek's *NT9666x Wi-Fi Command User
+Guide* (2016/4/6).
+
+The camera lists its files only in playback mode, and it does not record there. The app therefore stops the
+recording when it connects and starts it again when you tap Done or leave the app, also when the camera was idle
+before. If it cannot reach the camera at that moment, it says so on the Camera tab, and keeps saying so after a
+restart of the app until the recording runs.
+
+The camera gets one request at a time. While a file downloads or a clip plays from the camera, the app sends
+nothing else, the heartbeat included.
+
+## Protected recordings
+
+The camera keeps some clips out of the loop recording: the one running when the G-sensor feels an impact, the one
+you protect with the camera's button, and the 30 seconds the parking mode records after an impact. The app marks
+a clip as protected when its file is read-only or lies in a folder named `RO`, `EMR`, `EVENT` or `LOCK`, and as a
+parking clip when the folder is named `PARK` or `PARKING`. The LAMAX manual names no folder, so the names are a
+guess from other Novatek cameras; the read-only mark is what the command set documents. Filters appear only for
+the kinds the card holds.
+
+The camera refuses to delete a read-only file, and the command set has no command to unlock one. Formatting the
+card in the camera deletes the protected clips too.
+
+## Settings
+
+The Settings screen shows the camera's own menu. The camera lists its items and their choices (`cmd=3031`), its
+movie sizes (`cmd=3030`) and the choices in force (`cmd=3014`), so the screen differs from one model to the next.
+Items the app knows get a readable name; any other shows the camera's name. A change goes out at once and the
+camera stores its menu after each (`cmd=3021`).
+
+The camera takes menu commands in movie mode with recording and live view stopped. The app puts it there while
+the Settings screen is open and returns it to playback mode afterwards.
+
+The command set can set the camera's clock but not read it, so the app offers to set it from the iPhone and
+cannot show what the camera has. Formatting the card, the factory reset and the Wi-Fi password are left to the
+camera's own buttons.
+
+## Layout
+
+- `Packages/DashCamCore`: the protocol, the file list, the menu, the folder of downloaded recordings. Pure
+  Swift, no UI.
+- `iOSApp`: the SwiftUI app, the network transport and the downloader.
+- `project.yml`: the Xcode project is generated from it with XcodeGen and is not in the repository.
+
+## Build on a Mac
+
+```
+bash scripts/mac-update.sh
+open DashCam.xcodeproj
+```
+
+Pick your Team once for the target `iOSApp` (Signing & Capabilities) and run on the iPhone. The script keeps the
+team for the next time.
+
+`-demo` as a launch argument runs the app against a camera in memory; `-screen camera` or `-screen downloads`
+opens that screen.
+
+## Tests
+
+```
+swift test --package-path Packages/DashCamCore
+```
+
+## Not yet tried on the camera
+
+The app has not met a real camera, and its screens have not been compiled. On the first run check, in this
+order:
+
+1. Connect lists the recordings. If it fails, the alert shows the command and the status the camera returned.
+2. The camera's display shows it stopped recording, and Done starts it again.
+3. The rows get their pictures (`cmd=4001`).
+4. A clip plays straight from the camera. If the camera's file server cannot serve parts of a file, the player
+   fails and the screen says to download the clip. Try the player's full-screen button too, here and on a
+   downloaded clip: the video must keep playing.
+5. A download completes and plays.
+6. A clip the camera protected shows the Locked badge, and the Protected filter appears. Note the folder the
+   camera keeps such clips in, and the one for parking clips.
+7. Delete from the camera removes the file; the camera may refuse the request in the form the app sends it
+   (`str=A:%5C...`).
+8. Settings lists the camera's menu, a change holds after the camera restarts, and recording starts again after
+   Done.
+9. Set from iPhone sets the camera's clock.
+10. Leaving the app while connected starts the recording again, also from the Settings screen.
+11. A long download is not cut off: the camera may drop the Wi-Fi when the heartbeat stops.
+12. The first Connect after the installation: iOS asks for the local network, and the request made while the
+    question is on screen may fail. The second Connect should work.

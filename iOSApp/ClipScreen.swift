@@ -1,0 +1,221 @@
+import AVKit
+import DashCamCore
+import Observation
+import SwiftUI
+
+/// A player for one clip that tells when the clip cannot be played and how tall its picture is.
+@MainActor
+@Observable
+final class ClipPlayer {
+    let player: AVPlayer
+    private(set) var hasFailed = false
+    private(set) var pictureHeight: Int?
+    @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+
+    init(url: URL) {
+        // The camera's Wi-Fi has no internet; without the ban the player may look for the camera over mobile data.
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetAllowsCellularAccessKey: false]))
+        player = AVPlayer(playerItem: item)
+        observations = [
+            item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+                let hasFailed = item.status == .failed
+                Task { @MainActor [weak self] in
+                    if hasFailed {
+                        self?.hasFailed = true
+                    }
+                }
+            },
+            item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
+                let height = Int(item.presentationSize.height)
+                Task { @MainActor [weak self] in
+                    if height > 0 {
+                        self?.pictureHeight = height
+                    }
+                }
+            },
+        ]
+    }
+
+    func start() {
+        // The default audio session is silent while the ring switch is off.
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        player.play()
+    }
+
+    /// Also lets go of the clip: a player that is only paused keeps its connection to the camera.
+    func stop() {
+        observations = []
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+    }
+}
+
+/// A recording on the camera: played straight from it, with the ways to keep or delete it.
+struct ClipScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    let file: CameraFile
+    @State private var clip: ClipPlayer?
+    @State private var photo: UIImage?
+    @State private var cannotPlay = false
+    @State private var asksToDelete = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                media
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(verbatim: title).font(.title2.bold())
+                    tiles
+                    actions
+                    note
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 16)
+        }
+        .background(Theme.background)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: start)
+        .onDisappear(perform: stop)
+        .task {
+            if file.kind == .photo {
+                photo = await model.photo(file)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                stop()
+            }
+        }
+        .onChange(of: clip?.hasFailed) { _, hasFailed in
+            if hasFailed == true {
+                stop()
+                cannotPlay = true
+            }
+        }
+        .confirmationDialog("Delete this recording from the camera?", isPresented: $asksToDelete, titleVisibility: .visible) {
+            Button("Delete from the camera", role: .destructive) {
+                stop()
+                Task {
+                    await model.delete(file)
+                    if !model.cameraFiles.contains(file) {
+                        dismiss()
+                    }
+                }
+            }
+        } message: {
+            Text(verbatim: file.name)
+        }
+    }
+
+    private var title: String {
+        guard let startedAt = file.startedAt else { return file.name }
+        return startedAt.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    @ViewBuilder private var media: some View {
+        if let clip {
+            VideoPlayer(player: clip.player).aspectRatio(16 / 9, contentMode: .fit)
+        } else if let photo {
+            Image(uiImage: photo).resizable().scaledToFit()
+        } else {
+            poster.overlay {
+                if file.kind == .video, !cannotPlay, model.canStream {
+                    Button(action: start) {
+                        Image(systemName: "play.fill")
+                            .font(.title2)
+                            .foregroundStyle(Color.white)
+                            .frame(width: 64, height: 64)
+                            .background(Color.black.opacity(0.6), in: Circle())
+                    }
+                    .buttonStyle(.press)
+                    .accessibilityLabel("Play")
+                }
+            }
+        }
+    }
+
+    private var poster: some View {
+        ClipThumbnail(image: model.thumbnails[file.id], isPhoto: file.kind == .photo, badge: file.badge, cornerRadius: 0)
+    }
+
+    private var tiles: some View {
+        HStack(spacing: 10) {
+            if let duration = file.duration {
+                StatTile(label: "Length", value: ClipText.length(duration))
+            }
+            StatTile(label: "Size", value: ClipText.size(file.size))
+            if let height = clip?.pictureHeight {
+                StatTile(label: "Picture", value: ClipText.picture(height: height))
+            }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        let transfer = model.transfers[file.id]
+        if model.isStored(file) {
+            QuietLine("Saved on the iPhone.", systemImage: "checkmark.circle.fill")
+        } else if case .running(let fraction)? = transfer {
+            let percent = fraction.formatted(.percent.precision(.fractionLength(0)))
+            Button {} label: {
+                HStack(spacing: 8) {
+                    ProgressView().tint(Theme.onAccent)
+                    Text("Downloading \(percent)").monospacedDigit()
+                }
+            }
+            .buttonStyle(.action(.primary, wide: true))
+            .disabled(true)
+        } else if transfer == .waiting {
+            Button {} label: {
+                Label("Waiting to download", systemImage: "clock")
+            }
+            .buttonStyle(.action(.secondary, wide: true))
+            .disabled(true)
+        } else {
+            let label: LocalizedStringKey = transfer == .failed ? "Download again" : "Download to the iPhone"
+            Button {
+                stop()
+                model.download(file)
+            } label: {
+                Label(label, systemImage: "arrow.down.to.line")
+            }
+            .buttonStyle(.action(.primary, wide: true))
+        }
+        if file.isReadOnly {
+            QuietLine("Locked. The camera will not delete it.", systemImage: "lock.fill")
+        } else {
+            Button {
+                asksToDelete = true
+            } label: {
+                Label("Delete from the camera", systemImage: "trash")
+            }
+            .buttonStyle(.action(.destructive, wide: true))
+            .disabled(model.isDownloading)
+        }
+    }
+
+    @ViewBuilder private var note: some View {
+        if cannotPlay {
+            QuietLine("The camera cannot play this recording directly. Download it.", systemImage: "exclamationmark.triangle")
+        } else if clip != nil {
+            QuietLine("Playing straight from the camera.", systemImage: "wifi")
+        } else if file.kind == .video, model.hasPendingTransfers {
+            QuietLine("It can be played once the downloads finish.", systemImage: "arrow.down.circle")
+        }
+    }
+
+    private func start() {
+        guard file.kind == .video, clip == nil, !cannotPlay, let url = model.beginStreaming(file) else { return }
+        let clip = ClipPlayer(url: url)
+        self.clip = clip
+        clip.start()
+    }
+
+    private func stop() {
+        clip?.stop()
+        clip = nil
+        model.endStreaming()
+    }
+}

@@ -1,0 +1,61 @@
+name: DashCam
+
+options:
+  bundleIdPrefix: app.dashcam
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # The Apple team ID; pick the team in Xcode, CI builds unsigned.
+    DEVELOPMENT_TEAM: ""
+
+packages:
+  DashCamCore:
+    path: Packages/DashCamCore
+
+targets:
+  iOSApp:
+    type: application
+    platform: iOS
+    sources:
+      - iOSApp
+    dependencies:
+      - package: DashCamCore
+    info:
+      path: iOSApp/Info.plist
+      properties:
+        CFBundleDisplayName: DashCam
+        # XcodeGen writes "1.0" and "1" unless the plist asks for the build settings.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # The camera is reached by its IP address over plain HTTP; from iOS 17 on ATS blocks that without this key.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: DashCam connects to your dash camera over its Wi-Fi to list, download and delete recordings.
+        NSPhotoLibraryAddUsageDescription: DashCam saves a recording to Photos only when you choose that in the share sheet.
+        # Documents/Recordings shows up in the Files app under "On My iPhone".
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dashcam.recordings
+        TARGETED_DEVICE_FAMILY: "1"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        # UI code talks to delegate-based Apple frameworks; Swift 6 mode is kept for DashCamCore.
+        SWIFT_VERSION: "5.0"
+    scheme: {}

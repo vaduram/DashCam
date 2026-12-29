@@ -1,0 +1,78 @@
+name: ci-apple
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: "App language for the screenshots"
+        type: choice
+        default: cs
+        options: [cs, en]
+      appearance:
+        description: "iPhone appearance for the screenshots (the app follows the system)"
+        type: choice
+        default: light
+        options: [light, dark]
+      paid_run:
+        description: "Allow this macOS run while the repository is private (billed: about $0.06 per minute)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-apple-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODEGEN_VERSION: "2.46.0"
+  # SHA-256 of xcodegen.zip of the release above (equals the digest GitHub shows for the asset); update both together.
+  XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  IOS_BUNDLE_ID: app.dashcam.recordings
+  LANGUAGE: ${{ inputs.language || 'cs' }}
+  APPEARANCE: ${{ inputs.appearance || 'light' }}
+
+jobs:
+  build:
+    # macOS minutes are free only on a public repository; a private one needs an explicit opt-in.
+    if: ${{ !github.event.repository.private || inputs.paid_run }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # A cold simulator boot takes minutes and `simctl boot` blocks until it is done,
+      # so boot in the background; the screenshot step waits with `bootstatus`.
+      - name: Start the simulator
+        run: nohup xcrun simctl boot "$(bash scripts/sim-udid.sh "iPhone")" >/dev/null 2>&1 &
+
+      - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - run: xcodegen generate
+
+      - name: Build (simulator)
+        run: |
+          xcodebuild -quiet -project DashCam.xcodeproj -scheme iOSApp \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Screenshots (${{ env.LANGUAGE }}, ${{ env.APPEARANCE }})
+        run: |
+          mkdir -p shots
+          if [ "$LANGUAGE" = "cs" ]; then export SIM_LAUNCH_ARGS="-AppleLanguages (cs) -AppleLocale cs_CZ"; fi
+          bash scripts/sim-screenshot.sh build/Build/Products/Debug-iphonesimulator/iOSApp.app \
+            "$IOS_BUNDLE_ID" "iPhone" shots/ios start camera downloads
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore

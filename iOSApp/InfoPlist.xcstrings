@@ -1,0 +1,40 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DashCam connects to your dash camera over its Wi-Fi to list, download and delete recordings."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DashCam se přes Wi-Fi připojuje k tvé autokameře, aby zobrazil, stáhl nebo smazal záznamy."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DashCam saves a recording to Photos only when you choose that in the share sheet."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DashCam uloží záznam do Fotek, jen když to zvolíš ve sdílení."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
