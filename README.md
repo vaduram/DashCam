@@ -7,6 +7,35 @@ from the camera, and changes the camera's settings.
 The app talks to one address only, the camera's (`192.168.1.254`). It has no analytics and no third-party code.
 Downloaded recordings stay in `Documents/Recordings` on the phone, which the Files app shows under "On My iPhone".
 
+## Which cameras
+
+The app speaks one protocol, Novatek's. LAMAX names no chip for its cameras, so the app each camera comes with is
+the only sign of what it speaks: LuckyCam carries Novatek's name in its package (`com.ntk.LuckyCam`), and the T10
+that comes with it answers Novatek's commands.
+
+| Camera | The app LAMAX names for it | This app |
+|---|---|---|
+| T10 | LuckyCam | works, tried on the camera |
+| T8 | LuckyCam | not tried |
+| F10 GPS 4K, S8 Dual | Viidure | not tried |
+| N10 GPS 3in1, S9 Dual | KaCam | not tried |
+| C11 GPS 4K | Aoni's (`cn.anc.aonicardv.roaddrive`) | not tried |
+| T6 | HQBKiNG | not tried |
+| N4 | none on its product page | not tried |
+| T3, T4 | their pages list no Wi-Fi | cannot work |
+
+Which protocol the cameras of the other four apps speak is not known here. A camera that speaks another one never
+answers this app, and Connect keeps looking for it.
+
+## Connecting
+
+Connect asks the camera until it answers, so the iPhone may join the camera's Wi-Fi before the tap or after it,
+from Control Center too. The question it repeats (`cmd=2016`) changes nothing on the camera, and the app goes on
+only while it is on screen.
+
+The app does not switch the iPhone to the camera's Wi-Fi itself. iOS lets an app do that through the Hotspot
+Configuration capability, which a free Apple developer account does not get.
+
 ## How it talks to the camera
 
 The camera runs the Novatek Wi-Fi command set: `http://192.168.1.254/?custom=1&cmd=<number>` answers in XML, and
@@ -95,8 +124,10 @@ Not confirmed yet. Check in this order:
 7. Set from iPhone sets the camera's clock.
 8. Leaving the app while connected starts the recording again, also from the Settings screen.
 9. A long download is not cut off: the camera may drop the Wi-Fi when the heartbeat stops.
-10. The first Connect after the installation: iOS asks for the local network, and the request made while the
-    question is on screen may fail. The second Connect should work.
+10. The first Connect after the installation: iOS asks for the local network, and the app goes on by itself
+    once you allow it.
+11. Connect tapped while the iPhone is on another Wi-Fi or on none: the app keeps looking, and lists the
+    recordings a few seconds after the iPhone joins the camera's Wi-Fi.
 
 By Novatek's guide the camera's file server also answers a browser: `http://192.168.1.254` in Safari, on the
 camera's Wi-Fi, should list the card (not tried on the T10). A clip that plays there shows that the camera hands

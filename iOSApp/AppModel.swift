@@ -12,6 +12,8 @@ final class AppModel {
 
     enum Connection: Equatable {
         case disconnected
+        /// Asking until the camera answers; nothing sent so far changes it.
+        case searching
         case connecting
         case connected
         /// Putting the camera back into recording.
@@ -37,6 +39,8 @@ final class AppModel {
     /// Text of the alert on screen.
     var message: String?
     private(set) var connection = Connection.disconnected
+    /// The camera has kept silent for so long that something other than the Wi-Fi may be in the way.
+    private(set) var searchIsLong = false
     private(set) var cameraFiles: [CameraFile] = []
     private(set) var stored: [StoredRecording] = []
     private(set) var transfers: [CameraFile.ID: Transfer] = [:]
@@ -61,6 +65,7 @@ final class AppModel {
     private let link: CameraLink
     private var heartbeat: Task<Void, Never>?
     private var thumbnailWorker: Task<Void, Never>?
+    private var searchAttempt = 0
     private var settingsAttempt = 0
     private var waitingDownloads: [CameraFile] = []
     private var downloadWorker: Task<Void, Never>?
@@ -100,8 +105,11 @@ final class AppModel {
 
     // MARK: - Camera
 
+    /// Waits for the camera to answer, so the iPhone may join its Wi-Fi after the call as well as before it.
     func connect() async {
         guard connection == .disconnected else { return }
+        connection = .searching
+        guard await findCamera(), connection == .searching else { return }
         connection = .connecting
         remember(mustRestore: true)
         do {
@@ -119,6 +127,52 @@ final class AppModel {
         firmware = try? await client.firmwareVersion()
         freeSpace = try? await client.freeSpace()
         loadThumbnails()
+    }
+
+    func cancelConnect() {
+        guard connection == .searching else { return }
+        connection = .disconnected
+    }
+
+    /// Asks until the camera answers; false when the search was called off meanwhile.
+    private func findCamera() async -> Bool {
+        searchAttempt += 1
+        let attempt = searchAttempt
+        let began = Date()
+        searchIsLong = false
+        while connection == .searching, attempt == searchAttempt {
+            // A camera found while the app is off screen is left alone: leaving the app is what starts the
+            // recording again, and that moment has passed.
+            guard UIApplication.shared.applicationState == .active else {
+                try? await Task.sleep(for: .milliseconds(300))
+                continue
+            }
+            let answers = await cameraAnswers(within: 4)
+            guard connection == .searching, attempt == searchAttempt else { return false }
+            if answers, UIApplication.shared.applicationState == .active {
+                return true
+            }
+            searchIsLong = Date().timeIntervalSince(began) > 20
+            try? await Task.sleep(for: .seconds(2))
+        }
+        return false
+    }
+
+    /// On a Wi-Fi without the camera a request may hang for its whole timeout; the search asks again sooner.
+    private func cameraAnswers(within seconds: Double) async -> Bool {
+        let client = client
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                await client.isPresent()
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(seconds))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
     }
 
     private func openCamera() async throws -> [CameraFile] {
@@ -159,7 +213,7 @@ final class AppModel {
 
     /// Leaving the app must not leave the camera idle: it gets the time the system grants a background task.
     func leaveCameraInBackground() {
-        guard connection != .disconnected, backgroundTask == .invalid else { return }
+        guard connection != .disconnected, connection != .searching, backgroundTask == .invalid else { return }
         backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in
             MainActor.assumeIsolated {
                 self?.endBackgroundTask()

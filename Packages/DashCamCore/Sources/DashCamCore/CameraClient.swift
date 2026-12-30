@@ -21,6 +21,18 @@ public struct CameraClient: Sendable {
         try await send(.heartbeat)
     }
 
+    /// Whether a camera of this command set answers at the address. Only asks, so the camera stays as it is.
+    public func isPresent() async -> Bool {
+        do {
+            try await send(.recordingTime)
+            return true
+        } catch CameraError.rejected {
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Seconds the current clip has been recording; zero when the camera is not recording.
     public func recordingSeconds() async throws -> Int {
         let reply = try await send(.recordingTime)

@@ -61,6 +61,16 @@
         }
       }
     },
+    "Cancel" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zrušit"
+          }
+        }
+      }
+    },
     "Connect" : {
       "localizations" : {
         "cs" : {
@@ -291,6 +301,16 @@
         }
       }
     },
+    "Join the camera's Wi-Fi on the iPhone. The app carries on by itself." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připoj iPhone k Wi-Fi kamery. Aplikace pak pokračuje sama."
+          }
+        }
+      }
+    },
     "Length" : {
       "localizations" : {
         "cs" : {
@@ -317,6 +337,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zamčeno. Kamera ho nesmaže."
+          }
+        }
+      }
+    },
+    "Looking for the camera…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hledám kameru…"
           }
         }
       }
@@ -637,6 +667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spouštím znovu nahrávání…"
+          }
+        }
+      }
+    },
+    "Still nothing? Allow DashCam in Settings, Privacy & Security, Local Network." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pořád nic? Povol DashCam v Nastavení, Soukromí a zabezpečení, Místní síť."
           }
         }
       }

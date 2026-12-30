@@ -11,6 +11,12 @@ private struct FixedReply: CameraTransport {
     }
 }
 
+private struct NoAnswer: CameraTransport {
+    func get(_ url: URL) async throws -> Data {
+        throw CameraError.unreachable
+    }
+}
+
 /// Counts how many requests are in flight at once.
 private actor Overlap: CameraTransport {
     private var inFlight = 0
@@ -32,6 +38,18 @@ struct CameraClientTests {
         #expect(try await client.recordingSeconds() == 42)
         #expect(try await client.freeSpace() == 5_159_288_832)
         #expect(try await client.firmwareVersion() == "DEMO.2026.12.28")
+    }
+
+    @Test func aCameraOfTheCommandSetIsPresent() async {
+        #expect(await CameraClient(transport: DemoCamera()).isPresent())
+        let refusing = FixedReply(body: "<Function><Cmd>2016</Cmd><Status>-256</Status></Function>")
+        #expect(await CameraClient(transport: refusing).isPresent())
+    }
+
+    @Test func anythingElseAtTheAddressIsNoCamera() async {
+        let router = FixedReply(body: "<html><body>Sign in to the router</body></html>")
+        #expect(await CameraClient(transport: router).isPresent() == false)
+        #expect(await CameraClient(transport: NoAnswer()).isPresent() == false)
     }
 
     @Test func listingOutsidePlaybackIsRefused() async throws {

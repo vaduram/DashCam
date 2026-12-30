@@ -16,6 +16,8 @@ struct CameraScreen: View {
                 switch model.connection {
                 case .disconnected:
                     ConnectView()
+                case .searching:
+                    SearchingView()
                 case .connecting:
                     WaitingView(text: "Connecting to the camera…")
                 case .leaving:
@@ -85,6 +87,26 @@ private struct ConnectView: View {
             }
             .padding(16)
         }
+    }
+}
+
+private struct SearchingView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 14) {
+            WaitingView(text: "Looking for the camera…")
+            QuietLine("Join the camera's Wi-Fi on the iPhone. The app carries on by itself.", systemImage: "wifi")
+            if model.searchIsLong {
+                QuietLine("Still nothing? Allow DashCam in Settings, Privacy & Security, Local Network.", systemImage: "lock.shield")
+            }
+            Button("Cancel") {
+                model.cancelConnect()
+            }
+            .buttonStyle(.action(.secondary, wide: true))
+            .padding(.top, 8)
+        }
+        .padding(16)
     }
 }
 
