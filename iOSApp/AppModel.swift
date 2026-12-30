@@ -37,8 +37,20 @@ final class AppModel {
 
     var tab = Tab.camera
     /// Text of the alert on screen.
-    var message: String?
-    private(set) var connection = Connection.disconnected
+    var message: String? {
+        didSet {
+            if let message, message != oldValue {
+                log.add(.app, "alert: \(message)")
+            }
+        }
+    }
+    private(set) var connection = Connection.disconnected {
+        didSet {
+            if connection != oldValue {
+                log.add(.app, "connection: \(oldValue) -> \(connection)")
+            }
+        }
+    }
     /// The camera has kept silent for so long that something other than the Wi-Fi may be in the way.
     private(set) var searchIsLong = false
     private(set) var cameraFiles: [CameraFile] = []
@@ -48,14 +60,29 @@ final class AppModel {
     private(set) var freeSpace: Int64?
     private(set) var thumbnails: [CameraFile.ID: UIImage] = [:]
     private(set) var settings: [CameraSetting] = []
-    private(set) var settingsState = SettingsState.closed
+    private(set) var settingsState = SettingsState.closed {
+        didSet {
+            if settingsState != oldValue {
+                log.add(.app, "settings: \(oldValue) -> \(settingsState)")
+            }
+        }
+    }
     /// The item whose change is on its way to the camera.
     private(set) var settingInFlight: CameraSetting.ID?
     private(set) var clockWasSet = false
     /// A clip plays straight from the camera. The player talks to it on its own, so the app sends nothing meanwhile.
     private(set) var isStreaming = false
     /// The camera was left in playback mode and could not be put back, so it may not be recording.
-    private(set) var recordingNotRestored = false
+    private(set) var recordingNotRestored = false {
+        didSet {
+            if recordingNotRestored != oldValue {
+                log.add(.app, "the camera may not be recording: \(recordingNotRestored)")
+            }
+        }
+    }
+    /// What the app did and what the camera answered, kept on the phone for finding the cause of a failure.
+    let log: EventLog
+    let logFile: URL
 
     private let isDemo: Bool
     private let client: CameraClient
@@ -63,6 +90,7 @@ final class AppModel {
     private let library: RecordingLibrary
     private let downloader: FileDownloader
     private let link: CameraLink
+    private let networkWatch: NetworkWatch
     private var heartbeat: Task<Void, Never>?
     private var thumbnailWorker: Task<Void, Never>?
     private var searchAttempt = 0
@@ -75,12 +103,20 @@ final class AppModel {
     init(arguments: [String]) {
         let isDemo = arguments.contains("-demo")
         let screen = arguments.firstIndex(of: "-screen").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
-        let downloader = FileDownloader()
+        let logFile = Self.logFile
+        let log = EventLog(file: logFile)
+        let downloader = FileDownloader(log: log)
         let link = CameraLink(delegate: downloader)
-        let transport: any CameraTransport = isDemo ? DemoCamera() : URLSessionTransport(link: link)
+        let transport: any CameraTransport = isDemo ? DemoCamera() : URLSessionTransport(link: link, log: log)
         let client = CameraClient(transport: transport)
         // Set while the camera is out of recording, so that a run which was killed in that state is noticed.
         let mustRestore = !isDemo && UserDefaults.standard.bool(forKey: Self.mustRestoreKey)
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let system = ProcessInfo.processInfo.operatingSystemVersionString
+        log.add(.app, "start: DashCam \(version), iOS \(system), demo \(isDemo), camera left out of recording \(mustRestore)")
+        self.log = log
+        self.logFile = logFile
+        networkWatch = NetworkWatch(log: log)
         self.isDemo = isDemo
         self.client = client
         self.downloader = downloader
@@ -115,22 +151,26 @@ final class AppModel {
         do {
             cameraFiles = try await openCamera()
         } catch {
+            log.add(.app, "opening the camera failed: \(EventLog.text(of: error))")
             await leaveCamera()
             connection = .disconnected
             message = Self.text(for: error)
             return
         }
+        log.add(.app, "the camera lists \(Self.summary(of: cameraFiles))")
         recordingNotRestored = false
         connection = .connected
         UIApplication.shared.isIdleTimerDisabled = true
         startHeartbeat()
         firmware = try? await client.firmwareVersion()
         freeSpace = try? await client.freeSpace()
+        log.add(.app, "firmware \(firmware ?? "unknown"), free space \(freeSpace.map { "\($0) B" } ?? "unknown")")
         loadThumbnails()
     }
 
     func cancelConnect() {
         guard connection == .searching else { return }
+        log.add(.app, "the search was called off")
         connection = .disconnected
     }
 
@@ -150,6 +190,7 @@ final class AppModel {
             let answers = await cameraAnswers(within: 4)
             guard connection == .searching, attempt == searchAttempt else { return false }
             if answers, UIApplication.shared.applicationState == .active {
+                log.add(.app, "the camera answered \(began.elapsed) after Connect")
                 return true
             }
             searchIsLong = Date().timeIntervalSince(began) > 20
@@ -194,12 +235,13 @@ final class AppModel {
             let files = try await openCamera()
             guard connection == .connected else { return }
             cameraFiles = files
+            log.add(.app, "refreshed: the camera lists \(Self.summary(of: files))")
             freeSpace = try? await client.freeSpace()
             loadThumbnails()
         } catch is CancellationError {
             return
         } catch {
-            message = Self.text(for: error)
+            show(error, after: "refreshing the list")
         }
     }
 
@@ -214,8 +256,10 @@ final class AppModel {
     /// Leaving the app must not leave the camera idle: it gets the time the system grants a background task.
     func leaveCameraInBackground() {
         guard connection != .disconnected, connection != .searching, backgroundTask == .invalid else { return }
+        log.add(.app, "the app left the screen while \(connection); the camera goes back to recording")
         backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in
             MainActor.assumeIsolated {
+                self?.log.add(.app, "the time the system gives in the background ran out")
                 self?.endBackgroundTask()
             }
         }
@@ -247,10 +291,17 @@ final class AppModel {
         }
     }
 
+    /// Tells the user about `error` and writes it into the log as the system knows it.
+    private func show(_ error: Error, after action: String) {
+        log.add(.app, "\(action) failed: \(EventLog.text(of: error))")
+        message = Self.text(for: error)
+    }
+
     func delete(_ file: CameraFile) async {
         guard connection == .connected, !isStreaming, settingsState == .closed else { return }
         do {
             try await client.delete(file)
+            log.add(.app, "deleted \(file.path)")
             cameraFiles.removeAll { $0.id == file.id }
             waitingDownloads.removeAll { $0.id == file.id }
             transfers[file.id] = nil
@@ -258,7 +309,7 @@ final class AppModel {
         } catch is CancellationError {
             return
         } catch {
-            message = Self.text(for: error)
+            show(error, after: "deleting \(file.path)")
         }
     }
 
@@ -272,6 +323,11 @@ final class AppModel {
             failure = error
         }
         let mustRestore = await session.mustRestore
+        if let failure {
+            log.add(.app, "starting the recording failed: \(EventLog.text(of: failure)); still owed \(mustRestore)")
+        } else {
+            log.add(.app, "the camera was sent back to recording; still owed \(mustRestore)")
+        }
         recordingNotRestored = mustRestore
         remember(mustRestore: mustRestore)
         return failure
@@ -323,6 +379,7 @@ final class AppModel {
                     return
                 } catch CameraError.unreachable {
                     misses += 1
+                    self.log.add(.app, "the heartbeat got no answer, \(misses) of 3")
                     if misses == 3 {
                         self.cameraLost()
                         return
@@ -350,6 +407,7 @@ final class AppModel {
         thumbnailWorker?.cancel()
         guard connection == .connected, !isStreaming, settingsState == .closed else { return }
         let files = cameraFiles
+        log.add(.app, "pictures: \(files.filter { thumbnails[$0.id] == nil }.count) of \(files.count) to fetch")
         thumbnailWorker = Task { [weak self] in
             for file in files {
                 guard let self, !Task.isCancelled else { return }
@@ -382,17 +440,22 @@ final class AppModel {
 
     /// The address `file` plays from, or nil when the camera is busy. Until `endStreaming()` the app keeps quiet.
     func beginStreaming(_ file: CameraFile) -> URL? {
-        guard canStream else { return nil }
+        guard canStream else {
+            log.add(.app, "\(file.name) cannot play from the camera now")
+            return nil
+        }
         isStreaming = true
         thumbnailWorker?.cancel()
         // The player opens sockets of its own; the app lets go of its idle one first.
         link.hangUp()
+        log.add(.app, "\(file.name) plays from the camera; the app keeps quiet and has let go of its socket")
         return client.endpoint.fileURL(file)
     }
 
     func endStreaming() {
         guard isStreaming else { return }
         isStreaming = false
+        log.add(.app, "playing from the camera ended")
         if connection == .connected {
             loadThumbnails()
         }
@@ -419,8 +482,11 @@ final class AppModel {
             let settings = try await client.settings()
             guard settingsState == .opening, attempt == settingsAttempt else { return }
             self.settings = settings
+            let items = settings.map { "\($0.name)=\($0.selected.map(String.init) ?? "?") of \($0.options.count)" }
+            log.add(.app, "the camera's menu: \(items.joined(separator: ", "))")
             settingsState = .open
         } catch {
+            log.add(.app, "reading the camera's menu failed: \(EventLog.text(of: error))")
             guard settingsState == .opening, attempt == settingsAttempt else { return }
             settingsState = .failed(Self.text(for: error))
         }
@@ -439,6 +505,7 @@ final class AppModel {
             do {
                 try await session.beginBrowsing()
             } catch {
+                log.add(.app, "returning to the files failed: \(EventLog.text(of: error))")
                 if connection == .connected {
                     message = Self.text(for: error)
                 }
@@ -455,9 +522,11 @@ final class AppModel {
         else { return }
         settingInFlight = setting.id
         settings[position].selected = index
+        log.add(.app, "\(setting.name): choice \(setting.selected.map(String.init) ?? "?") -> \(index)")
         do {
             try await client.change(setting, to: index)
         } catch {
+            log.add(.app, "changing \(setting.name) failed: \(EventLog.text(of: error))")
             if settingsState == .open, let position = settings.firstIndex(where: { $0.id == setting.id }) {
                 settings[position].selected = setting.selected
                 message = Self.text(for: error)
@@ -472,6 +541,7 @@ final class AppModel {
             try await client.setClock(to: Date())
             clockWasSet = settingsState == .open
         } catch {
+            log.add(.app, "setting the clock failed: \(EventLog.text(of: error))")
             if settingsState == .open {
                 message = Self.text(for: error)
             }
@@ -502,6 +572,7 @@ final class AppModel {
         guard transfers[file.id] == nil || transfers[file.id] == .failed else { return }
         transfers[file.id] = .waiting
         waitingDownloads.append(file)
+        log.add(.app, "\(file.name) waits to download, \(waitingDownloads.count) in the queue")
         if downloadWorker == nil {
             downloadWorker = Task { await runDownloads() }
         }
@@ -537,13 +608,14 @@ final class AppModel {
                 throw error
             }
             transfers[file.id] = nil
+            log.add(.app, "\(file.name) is saved on the iPhone")
             reloadStored()
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             transfers[file.id] = .failed
-            message = Self.text(for: error)
+            show(error, after: "downloading \(file.name)")
         }
     }
 
@@ -570,7 +642,7 @@ final class AppModel {
         do {
             stored = try library.recordings()
         } catch {
-            message = error.localizedDescription
+            show(error, after: "reading the downloaded recordings")
         }
     }
 
@@ -579,7 +651,7 @@ final class AppModel {
         do {
             try library.remove(recording)
         } catch {
-            message = error.localizedDescription
+            show(error, after: "removing \(recording.fileName)")
         }
         reloadStored()
     }
@@ -600,6 +672,26 @@ final class AppModel {
         values.isExcludedFromBackup = true
         try? directory.setResourceValues(values)
         return directory
+    }
+
+    /// In `Library/Caches`: out of the Files app and out of the iCloud backup.
+    private static var logFile: URL {
+        let folders = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+        let directory = folders.first ?? FileManager.default.temporaryDirectory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("DashCam-log.txt")
+    }
+
+    /// The number of files in each folder of the card, and how many of them are read-only.
+    private static func summary(of files: [CameraFile]) -> String {
+        var counts: [String: Int] = [:]
+        for file in files {
+            let folder = file.path.split(separator: "\\").dropLast().joined(separator: "\\")
+            counts[folder, default: 0] += 1
+        }
+        let folders = counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+        let locked = files.filter(\.isReadOnly).count
+        return "\(files.count) files (\(folders.joined(separator: ", "))), \(locked) read-only"
     }
 
     // MARK: - Messages

@@ -50,23 +50,44 @@ final class CameraLink: @unchecked Sendable {
 
 struct URLSessionTransport: CameraTransport {
     let link: CameraLink
+    let log: EventLog
 
     func get(_ url: URL) async throws -> Data {
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: CameraLink.commandTimeout)
+        let began = Date()
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await link.session.data(for: request)
         } catch let error as URLError where error.code == .cancelled {
+            log.add(.http, "GET \(url.target) cancelled after \(began.elapsed)")
             throw CancellationError()
         } catch is CancellationError {
+            log.add(.http, "GET \(url.target) cancelled after \(began.elapsed)")
             throw CancellationError()
         } catch {
+            log.add(.http, "GET \(url.target) failed after \(began.elapsed): \(EventLog.text(of: error))")
             throw CameraError.unreachable
         }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw CameraError.http(status: http.statusCode)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        log.add(.http, "GET \(url.target) -> \(status), \(data.count) B, \(began.elapsed): \(EventLog.digest(of: data))")
+        if !(200..<300).contains(status), response is HTTPURLResponse {
+            throw CameraError.http(status: status)
         }
         return data
+    }
+}
+
+extension URL {
+    /// What a request for this address asks the camera for: the address without its scheme and host.
+    var target: String {
+        (path.isEmpty ? "/" : path) + (query.map { "?" + $0 } ?? "")
+    }
+}
+
+extension Date {
+    /// The time since this moment, as the log writes it.
+    var elapsed: String {
+        String(format: "%.2f s", Date().timeIntervalSince(self))
     }
 }

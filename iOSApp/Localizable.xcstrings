@@ -341,6 +341,16 @@
         }
       }
     },
+    "Log" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protokol"
+          }
+        }
+      }
+    },
     "Looking for the camera…" : {
       "localizations" : {
         "cs" : {

@@ -15,17 +15,23 @@ final class ClipPlayer {
     /// The system's description of the failure with its error code; nil when the clip just never became playable.
     private(set) var failure: String?
     private(set) var pictureHeight: Int?
+    private let log: EventLog
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+    @ObservationIgnored private var notices: [NSObjectProtocol] = []
     @ObservationIgnored private var watchdog: Task<Void, Never>?
 
-    init(url: URL) {
+    init(url: URL, log: EventLog) {
+        self.log = log
         // The camera's Wi-Fi has no internet; without the ban the player may look for the camera over mobile data.
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetAllowsCellularAccessKey: false]))
         player = AVPlayer(playerItem: item)
+        log.add(.play, "opens \(url.isFileURL ? url.lastPathComponent : url.absoluteString)")
         observations = [
             item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
                 let hasFailed = item.status == .failed
                 let failure = (item.error as NSError?).map { "\($0.localizedDescription) (\($0.domain) \($0.code))" }
+                let cause = item.error.map { ": " + EventLog.text(of: $0) } ?? ""
+                log.add(.play, "the clip is \(statusName(item.status))\(cause)")
                 Task { @MainActor [weak self] in
                     if hasFailed {
                         self?.failure = failure
@@ -41,6 +47,30 @@ final class ClipPlayer {
                     }
                 }
             },
+            player.observe(\.timeControlStatus, options: [.new]) { player, _ in
+                let reason = player.reasonForWaitingToPlay.map { ", \($0.rawValue)" } ?? ""
+                log.add(.play, "the player is \(controlName(player.timeControlStatus))\(reason)")
+            },
+        ]
+        let center = NotificationCenter.default
+        notices = [
+            center.addObserver(forName: .AVPlayerItemNewErrorLogEntry, object: item, queue: nil) { notice in
+                guard let event = (notice.object as? AVPlayerItem)?.errorLog()?.events.last else { return }
+                let comment = event.errorComment ?? "no comment"
+                log.add(.play, "error entry: \(event.errorDomain) \(event.errorStatusCode), \(comment), \(event.uri ?? "no address")")
+            },
+            center.addObserver(forName: .AVPlayerItemNewAccessLogEntry, object: item, queue: nil) { notice in
+                guard let event = (notice.object as? AVPlayerItem)?.accessLog()?.events.last else { return }
+                let requests = "\(event.numberOfMediaRequests) requests, \(event.numberOfBytesTransferred) B"
+                log.add(.play, "access entry: \(requests), \(event.numberOfStalls) stalls, \(event.observedBitrate) bit/s seen")
+            },
+            center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: nil) { _ in
+                log.add(.play, "the playback stalled")
+            },
+            center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: nil) { notice in
+                let error = notice.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                log.add(.play, "the clip broke off: \(error.map { EventLog.text(of: $0) } ?? "no error given")")
+            },
         ]
     }
 
@@ -52,6 +82,8 @@ final class ClipPlayer {
         watchdog = Task { [weak self] in
             try? await Task.sleep(for: .seconds(ClipPlayer.patience))
             guard let self, !Task.isCancelled, self.player.currentItem?.status != .readyToPlay else { return }
+            let reason = self.player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
+            self.log.add(.play, "not playable after \(ClipPlayer.patience) s, the player waits: \(reason)")
             self.hasFailed = true
         }
     }
@@ -61,8 +93,29 @@ final class ClipPlayer {
         watchdog?.cancel()
         watchdog = nil
         observations = []
+        for notice in notices {
+            NotificationCenter.default.removeObserver(notice)
+        }
+        notices = []
+        log.add(.play, "closes at \(player.currentTime().seconds) s")
         player.pause()
         player.replaceCurrentItem(with: nil)
+    }
+}
+
+private func statusName(_ status: AVPlayerItem.Status) -> String {
+    switch status {
+    case .readyToPlay: "ready to play"
+    case .failed: "failed"
+    default: "not ready yet"
+    }
+}
+
+private func controlName(_ status: AVPlayer.TimeControlStatus) -> String {
+    switch status {
+    case .playing: "playing"
+    case .paused: "paused"
+    default: "waiting"
     }
 }
 
@@ -236,7 +289,7 @@ struct ClipScreen: View {
 
     private func start() {
         guard file.kind == .video, clip == nil, !cannotPlay, let url = model.beginStreaming(file) else { return }
-        let clip = ClipPlayer(url: url)
+        let clip = ClipPlayer(url: url, log: model.log)
         self.clip = clip
         clip.start()
     }

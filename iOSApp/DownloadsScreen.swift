@@ -172,7 +172,7 @@ struct PlayerScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard recording.kind == .video, clip == nil else { return }
-            let clip = ClipPlayer(url: url)
+            let clip = ClipPlayer(url: url, log: model.log)
             self.clip = clip
             clip.start()
         }

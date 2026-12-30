@@ -77,10 +77,31 @@ The command set can set the camera's clock but not read it, so the app offers to
 cannot show what the camera has. Formatting the card, the factory reset and the Wi-Fi password are left to the
 camera's own buttons.
 
+## Log
+
+The app writes down what it does, one line per event:
+
+- every request to the camera: what it asked, the answer and its size, how long it took, and the system's error
+  with its code when nothing came;
+- a download: its start, every tenth of the file, and at the end the response headers and the bytes that arrived;
+- how a request travelled when that tells something: a new socket with both addresses, the time to connect and
+  to the first byte;
+- the video player: its states, the reason it waits, and the entries of its own error and access logs;
+- every change of the iPhone's network;
+- the app's own steps: connecting and leaving, going to the background, the number of files in each folder of
+  the card, the camera's menu, and every alert it showed.
+
+The document button at the top of the Camera tab opens the log with the newest lines at the bottom. The share
+button there sends it as a text file.
+
+The log is `Library/Caches/DashCam-log.txt`, outside the Files app and the iCloud backup. It holds the newest
+10 000 lines and leaves the phone only when you share it. It names the recordings, whose names carry the time
+they began, and the addresses on the camera's Wi-Fi; nothing of a recording's content gets into it.
+
 ## Layout
 
-- `Packages/DashCamCore`: the protocol, the file list, the menu, the folder of downloaded recordings. Pure
-  Swift, no UI.
+- `Packages/DashCamCore`: the protocol, the file list, the menu, the folder of downloaded recordings, the log.
+  Pure Swift, no UI.
 - `iOSApp`: the SwiftUI app, the network transport and the downloader.
 - `project.yml`: the Xcode project is generated from it with XcodeGen and is not in the repository.
 
@@ -107,7 +128,8 @@ swift test --package-path Packages/DashCamCore
 
 Confirmed on a LAMAX T10: Connect lists the recordings, and the rows get their pictures (`cmd=4001`).
 
-Not confirmed yet. Check in this order:
+Not confirmed yet. Check in this order, and share the log when a step fails: it holds the requests around the
+failure.
 
 1. A download completes and plays. If it breaks off, the alert tells how much arrived and the system's reason
    with its error code.

@@ -1,3 +1,4 @@
+import DashCamCore
 import SwiftUI
 
 @main
@@ -13,6 +14,7 @@ struct DashCamApp: App {
                 .toggleStyle(SwitchStyle())
         }
         .onChange(of: scenePhase) { _, phase in
+            model.log.add(.app, "the app is \(phase)")
             if phase == .background {
                 model.leaveCameraInBackground()
             }

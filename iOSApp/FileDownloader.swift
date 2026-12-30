@@ -1,3 +1,4 @@
+import DashCamCore
 import Foundation
 
 enum DownloadError: Error {
@@ -11,18 +12,28 @@ enum DownloadError: Error {
 /// Downloads one file to a temporary place and reports the progress on the way.
 final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private struct Job {
+        let target: String
+        let began = Date()
         let expectedSize: Int64
         let progress: @Sendable (Double) -> Void
         let continuation: CheckedContinuation<URL, Error>
         var reported = 0.0
+        /// Tenths of the file the log already tells of.
+        var logged = 0
         var result: Result<URL, Error>?
     }
 
+    private let log: EventLog
     private let lock = NSLock()
     // Keyed by the task itself: its number repeats from one session to the next.
     private var jobs: [ObjectIdentifier: Job] = [:]
     /// Tasks cancelled before their job was registered; such a task is never started.
     private var cancelledEarly: Set<ObjectIdentifier> = []
+
+    init(log: EventLog) {
+        self.log = log
+        super.init()
+    }
 
     /// The downloaded file, which the caller moves or deletes. `session` must have this object as its delegate.
     /// `progress` gets fractions from 0 to 1, a step of one percent at least, on a background queue.
@@ -39,6 +50,8 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: CameraLink.downloadTimeout)
         let task = session.downloadTask(with: request)
         let id = ObjectIdentifier(task)
+        let target = url.target
+        let log = log
         defer {
             lock.withLock { _ = cancelledEarly.remove(id) }
         }
@@ -50,8 +63,9 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                jobs[id] = Job(expectedSize: expectedSize, progress: progress, continuation: continuation)
+                jobs[id] = Job(target: target, expectedSize: expectedSize, progress: progress, continuation: continuation)
                 lock.unlock()
+                log.add(.http, "GET \(target) begins as a download, \(expectedSize) B listed")
                 task.resume()
             }
         } onCancel: {
@@ -63,6 +77,7 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
             lock.unlock()
             task.cancel()
             guard let job else { return }
+            log.add(.http, "GET \(target) cancelled after \(job.began.elapsed), \(task.countOfBytesReceived) B arrived")
             if case .success(let file)? = job.result {
                 try? FileManager.default.removeItem(at: file)
             }
@@ -86,13 +101,23 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : job.expectedSize
         let fraction = total > 0 ? min(1, Double(totalBytesWritten) / Double(total)) : 0
         let isStep = fraction - job.reported >= 0.01
+        let tenth = Int(fraction * 10)
+        let isLogStep = tenth > job.logged
         if isStep {
             job.reported = fraction
+        }
+        if isLogStep {
+            job.logged = tenth
+        }
+        if isStep || isLogStep {
             jobs[id] = job
         }
         lock.unlock()
         if isStep {
             job.progress(fraction)
+        }
+        if isLogStep {
+            log.add(.http, "GET \(job.target): \(tenth * 10) %, \(totalBytesWritten) B after \(job.began.elapsed)")
         }
     }
 
@@ -136,6 +161,17 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         lock.unlock()
         guard let job else { return }
 
+        var outcome = "the file is whole"
+        if let error {
+            outcome = EventLog.text(of: error)
+        } else if case .failure(let failure)? = job.result {
+            outcome = EventLog.text(of: failure)
+        } else if job.result == nil {
+            outcome = "no file was handed over"
+        }
+        let arrived = "\(task.countOfBytesReceived) B of \(job.expectedSize) B"
+        log.add(.http, "GET \(job.target) ended after \(job.began.elapsed): \(Self.head(of: task.response)), \(arrived), \(outcome)")
+
         if let error {
             if (error as? URLError)?.code == .cancelled {
                 job.continuation.resume(throwing: CancellationError())
@@ -149,5 +185,37 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         } else {
             job.continuation.resume(throwing: DownloadError.interrupted(reason: nil, received: task.countOfBytesReceived))
         }
+    }
+
+    /// Writes down how a request travelled when that tells something: it opened a socket, it failed, or it
+    /// carried a file. A command on the socket already open adds nothing.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        let isTelling = task.error != nil || task is URLSessionDownloadTask
+        for transaction in metrics.transactionMetrics where isTelling || !transaction.isReusedConnection {
+            var facts = [transaction.isReusedConnection ? "the open socket" : "a new socket"]
+            if let from = transaction.localAddress, let to = transaction.remoteAddress {
+                facts.append("\(from) -> \(to)")
+            }
+            if transaction.isCellular {
+                facts.append("over mobile data")
+            }
+            if let name = transaction.networkProtocolName {
+                facts.append(name)
+            }
+            if let start = transaction.connectStartDate, let end = transaction.connectEndDate {
+                facts.append(String(format: "connected in %.2f s", end.timeIntervalSince(start)))
+            }
+            if let asked = transaction.requestStartDate, let answered = transaction.responseStartDate {
+                facts.append(String(format: "first byte after %.2f s", answered.timeIntervalSince(asked)))
+            }
+            facts.append("\(transaction.countOfResponseBodyBytesReceived) B of body")
+            log.add(.http, "GET \(transaction.request.url?.target ?? "?") travelled on \(facts.joined(separator: ", "))")
+        }
+    }
+
+    private static func head(of response: URLResponse?) -> String {
+        guard let http = response as? HTTPURLResponse else { return "no response" }
+        let fields = http.allHeaderFields.map { "\($0.key): \($0.value)" }.sorted().joined(separator: "; ")
+        return "HTTP \(http.statusCode) [\(fields)]"
     }
 }

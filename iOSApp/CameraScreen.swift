@@ -5,6 +5,7 @@ struct CameraScreen: View {
     enum Route: Hashable {
         case clip(CameraFile)
         case settings
+        case log
     }
 
     @Environment(AppModel.self) private var model
@@ -35,12 +36,25 @@ struct CameraScreen: View {
                     ClipScreen(file: file)
                 case .settings:
                     SettingsScreen()
+                case .log:
+                    LogScreen()
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        path.append(.log)
+                    } label: {
+                        Image(systemName: "doc.text")
+                    }
+                    .accessibilityLabel("Log")
                 }
             }
         }
         .onChange(of: model.connection) { _, connection in
             if connection != .connected {
-                path = []
+                // The log needs no camera and stays open.
+                path.removeAll { $0 != .log }
             }
         }
     }
