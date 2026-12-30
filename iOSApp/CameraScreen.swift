@@ -43,6 +43,7 @@ struct CameraScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        model.log.add(.user, "tap Log")
                         path.append(.log)
                     } label: {
                         Image(systemName: "doc.text")
@@ -72,6 +73,7 @@ private struct ConnectView: View {
                         if model.recordingNotRestored {
                             Text("The camera may not be recording").font(.headline)
                             Button {
+                                model.log.add(.user, "tap Start recording")
                                 Task { await model.retryRestore() }
                             } label: {
                                 Label("Start recording", systemImage: "record.circle")
@@ -90,6 +92,7 @@ private struct ConnectView: View {
                     Step(number: 3, title: "Tap Connect")
                 }
                 Button {
+                    model.log.add(.user, "tap Connect")
                     Task { await model.connect() }
                 } label: {
                     Label("Connect", systemImage: "wifi")
@@ -101,6 +104,7 @@ private struct ConnectView: View {
             }
             .padding(16)
         }
+        .logged(as: "Camera, not connected")
     }
 }
 
@@ -115,12 +119,14 @@ private struct SearchingView: View {
                 QuietLine("Still nothing? Allow DashCam in Settings, Privacy & Security, Local Network.", systemImage: "lock.shield")
             }
             Button("Cancel") {
+                model.log.add(.user, "tap Cancel")
                 model.cancelConnect()
             }
             .buttonStyle(.action(.secondary, wide: true))
             .padding(.top, 8)
         }
         .padding(16)
+        .logged(as: "Camera, looking for the camera")
     }
 }
 
@@ -201,11 +207,13 @@ private struct CameraFilesView: View {
                     DayHeader(day: day.day, bytes: day.items.reduce(0) { $0 + $1.size })
                     ForEach(day.items) { file in
                         CameraFileRow(file: file) {
+                            model.log.add(.user, "tap the recording \(file.name)")
                             path.append(.clip(file))
                         }
                         .swipeActions(edge: .trailing) {
                             if !file.isReadOnly, !model.isDownloading {
                                 Button {
+                                    model.log.add(.user, "swipe Delete on \(file.name), the app asks first")
                                     fileToDelete = file
                                 } label: {
                                     Label("Delete", systemImage: "trash")
@@ -216,6 +224,7 @@ private struct CameraFilesView: View {
                         .swipeActions(edge: .leading) {
                             if !model.isStored(file), model.transfers[file.id] == nil {
                                 Button {
+                                    model.log.add(.user, "swipe Download on \(file.name)")
                                     model.download(file)
                                 } label: {
                                     Label("Download", systemImage: "arrow.down.to.line")
@@ -237,11 +246,13 @@ private struct CameraFilesView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .refreshable {
+            model.log.add(.user, "pull the list to refresh it")
             await model.refresh()
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    model.log.add(.user, "tap Camera settings")
                     path.append(.settings)
                 } label: {
                     Image(systemName: "slider.horizontal.3")
@@ -255,6 +266,15 @@ private struct CameraFilesView: View {
                 filter = .all
             }
         }
+        .onChange(of: filter) { _, filter in
+            model.log.add(.user, "filter \(filter)")
+        }
+        .onChange(of: fileToDelete) { _, file in
+            if file == nil {
+                model.log.add(.user, "the question about deleting closed")
+            }
+        }
+        .logged(as: "Camera, recordings")
         .confirmationDialog(
             "Delete this recording from the camera?",
             isPresented: Binding(get: { fileToDelete != nil }, set: { if !$0 { fileToDelete = nil } }),
@@ -262,6 +282,7 @@ private struct CameraFilesView: View {
             presenting: fileToDelete
         ) { file in
             Button("Delete from the camera", role: .destructive) {
+                model.log.add(.user, "tap Delete from the camera for \(file.name)")
                 Task { await model.delete(file) }
             }
         } message: { file in
@@ -284,6 +305,7 @@ private struct NotRecordingBanner: View {
             Text("The camera is not recording").font(.subheadline.weight(.semibold))
             Spacer(minLength: 8)
             Button("Done") {
+                model.log.add(.user, "tap Done")
                 Task { await model.disconnect() }
             }
             .buttonStyle(.action(.primary))
@@ -388,6 +410,7 @@ private struct CameraFileRow: View {
         } else {
             let label: LocalizedStringKey = transfer == .failed ? "Download again" : "Download"
             Button {
+                model.log.add(.user, "tap \(transfer == .failed ? "Download again" : "Download") on \(file.name)")
                 model.download(file)
             } label: {
                 Image(systemName: transfer == .failed ? "arrow.clockwise" : "arrow.down.to.line")

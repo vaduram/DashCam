@@ -31,9 +31,11 @@ struct EventLogTests {
         let log = Self.log()
         log.add(.http, "GET /?custom=1&cmd=3016 -> 200")
         log.add(.app, "connection: searching -> connecting")
+        log.add(.user, "tap Connect")
         #expect(log.lines == [
             "2026-12-30 14:03:07.250 http GET /?custom=1&cmd=3016 -> 200",
             "2026-12-30 14:03:08.250 app  connection: searching -> connecting",
+            "2026-12-30 14:03:09.250 user tap Connect",
         ])
     }
 

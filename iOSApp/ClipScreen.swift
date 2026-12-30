@@ -67,6 +67,13 @@ final class ClipPlayer {
             center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: nil) { _ in
                 log.add(.play, "the playback stalled")
             },
+            center.addObserver(forName: .AVPlayerItemTimeJumped, object: item, queue: nil) { notice in
+                guard let item = notice.object as? AVPlayerItem else { return }
+                log.add(.play, "the time jumped to \(item.currentTime().seconds) s")
+            },
+            center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: nil) { _ in
+                log.add(.play, "the clip played to its end")
+            },
             center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: nil) { notice in
                 let error = notice.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
                 log.add(.play, "the clip broke off: \(error.map { EventLog.text(of: $0) } ?? "no error given")")
@@ -148,9 +155,21 @@ struct ClipScreen: View {
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear(perform: stop)
+        .logged(as: "recording \(file.name)")
+        .onAppear {
+            let offersPlay = file.kind == .video && model.canStream
+            let transfer = model.transfers[file.id].map { "\($0)" } ?? "none"
+            let kept = "on the iPhone \(model.isStored(file)), transfer \(transfer), read-only \(file.isReadOnly)"
+            model.log.add(.user, "the recording \(file.name) is \(file.kind): Play offered \(offersPlay), \(kept)")
+        }
         .task {
             if file.kind == .photo {
                 photo = await model.photo(file)
+            }
+        }
+        .onChange(of: asksToDelete) { _, asks in
+            if !asks {
+                model.log.add(.user, "the question about deleting closed")
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -167,6 +186,7 @@ struct ClipScreen: View {
         }
         .confirmationDialog("Delete this recording from the camera?", isPresented: $asksToDelete, titleVisibility: .visible) {
             Button("Delete from the camera", role: .destructive) {
+                model.log.add(.user, "tap Delete from the camera for \(file.name)")
                 stop()
                 Task {
                     await model.delete(file)
@@ -246,6 +266,7 @@ struct ClipScreen: View {
         } else {
             let label: LocalizedStringKey = transfer == .failed ? "Download again" : "Download to the iPhone"
             Button {
+                model.log.add(.user, "tap \(transfer == .failed ? "Download again" : "Download to the iPhone") on \(file.name)")
                 stop()
                 model.download(file)
             } label: {
@@ -257,6 +278,7 @@ struct ClipScreen: View {
             QuietLine("Locked. The camera will not delete it.", systemImage: "lock.fill")
         } else {
             Button {
+                model.log.add(.user, "tap Delete from the camera on \(file.name), the app asks first")
                 asksToDelete = true
             } label: {
                 Label("Delete from the camera", systemImage: "trash")
@@ -288,6 +310,7 @@ struct ClipScreen: View {
     }
 
     private func start() {
+        model.log.add(.user, "tap Play on \(file.name)")
         guard file.kind == .video, clip == nil, !cannotPlay, let url = model.beginStreaming(file) else { return }
         let clip = ClipPlayer(url: url, log: model.log)
         self.clip = clip

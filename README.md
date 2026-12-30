@@ -89,7 +89,14 @@ The app writes down what it does, one line per event:
 - the video player: its states, the reason it waits, and the entries of its own error and access logs;
 - every change of the iPhone's network;
 - the app's own steps: connecting and leaving, going to the background, the number of files in each folder of
-  the card, the camera's menu, and every alert it showed.
+  the card, the camera's menu, and every alert it showed;
+- what you did: every tap on a button, swipe, switch, choice, filter and tab, with the recording it was about,
+  and every screen as it comes on and goes;
+- an action the app does not carry out, with the state that decided it.
+
+The lines of what you did begin with `user`. A tap on a greyed-out button and scrolling leave no line. The
+controls inside the video player show as the player's lines. Of sharing, only the Share button under a downloaded
+recording leaves a line; the share sheet is the system's.
 
 The document button at the top of the Camera tab opens the log with the newest lines at the bottom. The share
 button there sends it as a text file.

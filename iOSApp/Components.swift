@@ -353,6 +353,24 @@ struct WaitingView: View {
     }
 }
 
+/// Writes into the log when a screen comes on and when it goes.
+private struct ScreenNote: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let name: String
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { model.log.add(.user, "screen \(name) shows") }
+            .onDisappear { model.log.add(.user, "screen \(name) is gone") }
+    }
+}
+
+extension View {
+    func logged(as screen: String) -> some View {
+        modifier(ScreenNote(name: screen))
+    }
+}
+
 /// A symbol on a small tile, leading a row.
 struct IconTile: View {
     let systemImage: String

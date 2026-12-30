@@ -23,6 +23,7 @@ struct LogScreen: View {
         .background(Theme.background)
         .navigationTitle("Log")
         .navigationBarTitleDisplayMode(.inline)
+        .logged(as: "Log")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 ShareLink(item: model.logFile)

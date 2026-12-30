@@ -35,12 +35,20 @@ final class AppModel {
         case failed(String)
     }
 
-    var tab = Tab.camera
+    var tab = Tab.camera {
+        didSet {
+            if tab != oldValue {
+                log.add(.user, "tab \(tab)")
+            }
+        }
+    }
     /// Text of the alert on screen.
     var message: String? {
         didSet {
             if let message, message != oldValue {
                 log.add(.app, "alert: \(message)")
+            } else if message == nil, oldValue != nil {
+                log.add(.user, "closed the alert")
             }
         }
     }
@@ -52,7 +60,13 @@ final class AppModel {
         }
     }
     /// The camera has kept silent for so long that something other than the Wi-Fi may be in the way.
-    private(set) var searchIsLong = false
+    private(set) var searchIsLong = false {
+        didSet {
+            if searchIsLong, !oldValue {
+                log.add(.app, "the search takes long; the hint about Local Network shows")
+            }
+        }
+    }
     private(set) var cameraFiles: [CameraFile] = []
     private(set) var stored: [StoredRecording] = []
     private(set) var transfers: [CameraFile.ID: Transfer] = [:]
@@ -143,7 +157,10 @@ final class AppModel {
 
     /// Waits for the camera to answer, so the iPhone may join its Wi-Fi after the call as well as before it.
     func connect() async {
-        guard connection == .disconnected else { return }
+        guard connection == .disconnected else {
+            skip("connecting")
+            return
+        }
         connection = .searching
         guard await findCamera(), connection == .searching else { return }
         connection = .connecting
@@ -169,7 +186,10 @@ final class AppModel {
     }
 
     func cancelConnect() {
-        guard connection == .searching else { return }
+        guard connection == .searching else {
+            skip("calling the search off")
+            return
+        }
         log.add(.app, "the search was called off")
         connection = .disconnected
     }
@@ -230,7 +250,10 @@ final class AppModel {
     }
 
     func refresh() async {
-        guard connection == .connected, !isDownloading, !isStreaming, settingsState == .closed else { return }
+        guard connection == .connected, !isDownloading, !isStreaming, settingsState == .closed else {
+            skip("refreshing the list")
+            return
+        }
         do {
             let files = try await openCamera()
             guard connection == .connected else { return }
@@ -246,7 +269,10 @@ final class AppModel {
     }
 
     func disconnect() async {
-        guard connection == .connected else { return }
+        guard connection == .connected else {
+            skip("leaving the camera")
+            return
+        }
         connection = .leaving
         stopWork()
         await leaveCamera()
@@ -282,7 +308,10 @@ final class AppModel {
     }
 
     func retryRestore() async {
-        guard connection == .disconnected else { return }
+        guard connection == .disconnected else {
+            skip("starting the recording")
+            return
+        }
         connection = .leaving
         let failure = await leaveCamera()
         connection = .disconnected
@@ -297,8 +326,17 @@ final class AppModel {
         message = Self.text(for: error)
     }
 
+    /// Writes into the log that `action` is not carried out, with the state that decides it.
+    private func skip(_ action: String) {
+        let busy = "playing from the camera \(isStreaming), transfers \(transfers.count), demo \(isDemo)"
+        log.add(.app, "\(action) is skipped: connection \(connection), settings \(settingsState), \(busy)")
+    }
+
     func delete(_ file: CameraFile) async {
-        guard connection == .connected, !isStreaming, settingsState == .closed else { return }
+        guard connection == .connected, !isStreaming, settingsState == .closed else {
+            skip("deleting \(file.path)")
+            return
+        }
         do {
             try await client.delete(file)
             log.add(.app, "deleted \(file.path)")
@@ -427,8 +465,13 @@ final class AppModel {
 
     /// The photo itself; nil when the camera does not hand it out now.
     func photo(_ file: CameraFile) async -> UIImage? {
-        guard connection == .connected, !isStreaming, settingsState == .closed else { return nil }
-        return (try? await client.contents(of: file)).flatMap { UIImage(data: $0) }
+        guard connection == .connected, !isStreaming, settingsState == .closed else {
+            skip("fetching the photo \(file.name)")
+            return nil
+        }
+        let photo = (try? await client.contents(of: file)).flatMap { UIImage(data: $0) }
+        log.add(.app, "the photo \(file.name) \(photo == nil ? "did not come as a picture" : "is on screen")")
+        return photo
     }
 
     // MARK: - Playing from the camera
@@ -441,7 +484,7 @@ final class AppModel {
     /// The address `file` plays from, or nil when the camera is busy. Until `endStreaming()` the app keeps quiet.
     func beginStreaming(_ file: CameraFile) -> URL? {
         guard canStream else {
-            log.add(.app, "\(file.name) cannot play from the camera now")
+            skip("playing \(file.name) from the camera")
             return nil
         }
         isStreaming = true
@@ -472,7 +515,10 @@ final class AppModel {
         while settingsState == .closing {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard canOpenSettings, settingsState != .opening, settingsState != .open else { return }
+        guard canOpenSettings, settingsState != .opening, settingsState != .open else {
+            skip("opening the camera's menu")
+            return
+        }
         settingsState = .opening
         settingsAttempt += 1
         let attempt = settingsAttempt
@@ -519,7 +565,11 @@ final class AppModel {
     func change(_ setting: CameraSetting, to index: Int) async {
         guard settingsState == .open, settingInFlight == nil, setting.selected != index,
               let position = settings.firstIndex(where: { $0.id == setting.id })
-        else { return }
+        else {
+            let now = "its choice is \(setting.selected.map(String.init) ?? "?"), a change on its way \(settingInFlight != nil)"
+            skip("changing \(setting.name) to \(index) (\(now))")
+            return
+        }
         settingInFlight = setting.id
         settings[position].selected = index
         log.add(.app, "\(setting.name): choice \(setting.selected.map(String.init) ?? "?") -> \(index)")
@@ -536,9 +586,13 @@ final class AppModel {
     }
 
     func setCameraClock() async {
-        guard settingsState == .open else { return }
+        guard settingsState == .open else {
+            skip("setting the clock")
+            return
+        }
         do {
             try await client.setClock(to: Date())
+            log.add(.app, "the camera's clock was set to the iPhone's time")
             clockWasSet = settingsState == .open
         } catch {
             log.add(.app, "setting the clock failed: \(EventLog.text(of: error))")
@@ -568,8 +622,14 @@ final class AppModel {
     }
 
     func download(_ file: CameraFile) {
-        guard connection == .connected, !isDemo, !isStreaming, settingsState == .closed, !isStored(file) else { return }
-        guard transfers[file.id] == nil || transfers[file.id] == .failed else { return }
+        guard connection == .connected, !isDemo, !isStreaming, settingsState == .closed, !isStored(file) else {
+            skip("downloading \(file.name) (on the iPhone already \(isStored(file)))")
+            return
+        }
+        guard transfers[file.id] == nil || transfers[file.id] == .failed else {
+            skip("downloading \(file.name) (it waits or runs already)")
+            return
+        }
         transfers[file.id] = .waiting
         waitingDownloads.append(file)
         log.add(.app, "\(file.name) waits to download, \(waitingDownloads.count) in the queue")
@@ -640,16 +700,24 @@ final class AppModel {
             return
         }
         do {
-            stored = try library.recordings()
+            let found = try library.recordings()
+            if found.count != stored.count {
+                log.add(.app, "\(found.count) recordings are on the iPhone")
+            }
+            stored = found
         } catch {
             show(error, after: "reading the downloaded recordings")
         }
     }
 
     func remove(_ recording: StoredRecording) {
-        guard !isDemo else { return }
+        guard !isDemo else {
+            skip("removing \(recording.fileName)")
+            return
+        }
         do {
             try library.remove(recording)
+            log.add(.app, "removed \(recording.fileName) from the iPhone")
         } catch {
             show(error, after: "removing \(recording.fileName)")
         }

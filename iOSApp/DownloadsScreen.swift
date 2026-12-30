@@ -14,6 +14,7 @@ struct DownloadsScreen: View {
                 if model.stored.isEmpty {
                     StateView(systemImage: "arrow.down.circle", text: Text("Nothing downloaded yet")) {
                         Button("Open the camera") {
+                            model.log.add(.user, "tap Open the camera")
                             model.tab = .camera
                         }
                         .buttonStyle(.action(.primary))
@@ -32,6 +33,7 @@ struct DownloadsScreen: View {
                                     .contextMenu {
                                         ShareLink(item: model.url(of: recording))
                                         Button(role: .destructive) {
+                                            model.log.add(.user, "tap Delete on \(recording.fileName), the app asks first")
                                             recordingToDelete = recording
                                         } label: {
                                             Label("Delete", systemImage: "trash")
@@ -57,11 +59,18 @@ struct DownloadsScreen: View {
                 presenting: recordingToDelete
             ) { recording in
                 Button("Delete from the iPhone", role: .destructive) {
+                    model.log.add(.user, "tap Delete from the iPhone for \(recording.fileName)")
                     model.remove(recording)
                 }
             } message: { recording in
                 Text(verbatim: recording.fileName)
             }
+            .onChange(of: recordingToDelete) { _, recording in
+                if recording == nil {
+                    model.log.add(.user, "the question about deleting closed")
+                }
+            }
+            .logged(as: "Downloaded")
             .onAppear {
                 model.reloadStored()
             }
@@ -156,7 +165,11 @@ struct PlayerScreen: View {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
                     .buttonStyle(.action(.primary, wide: true))
+                    .simultaneousGesture(TapGesture().onEnded { _ in
+                        model.log.add(.user, "tap Share on \(recording.fileName)")
+                    })
                     Button {
+                        model.log.add(.user, "tap Delete from the iPhone on \(recording.fileName), the app asks first")
                         asksToDelete = true
                     } label: {
                         Label("Delete from the iPhone", systemImage: "trash")
@@ -170,6 +183,12 @@ struct PlayerScreen: View {
         }
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
+        .logged(as: "downloaded recording \(recording.fileName)")
+        .onChange(of: asksToDelete) { _, asks in
+            if !asks {
+                model.log.add(.user, "the question about deleting closed")
+            }
+        }
         .onAppear {
             guard recording.kind == .video, clip == nil else { return }
             let clip = ClipPlayer(url: url, log: model.log)
@@ -182,6 +201,7 @@ struct PlayerScreen: View {
         }
         .confirmationDialog("Delete this recording from the iPhone?", isPresented: $asksToDelete, titleVisibility: .visible) {
             Button("Delete from the iPhone", role: .destructive) {
+                model.log.add(.user, "tap Delete from the iPhone for \(recording.fileName)")
                 clip?.stop()
                 model.remove(recording)
                 dismiss()

@@ -15,6 +15,7 @@ struct SettingsScreen: View {
                 case .failed(let text):
                     StateView(systemImage: "exclamationmark.triangle", text: Text(verbatim: text)) {
                         Button("Try again") {
+                            model.log.add(.user, "tap Try again")
                             Task { await model.openSettings() }
                         }
                         .buttonStyle(.action(.primary))
@@ -29,6 +30,7 @@ struct SettingsScreen: View {
         }
         .background(Theme.background)
         .navigationTitle("Settings")
+        .logged(as: "Settings")
         .onAppear {
             Task { await model.openSettings() }
         }
@@ -163,7 +165,10 @@ private struct SettingRow: View {
             if let indexes = setting.switchIndexes {
                 Toggle(isOn: Binding(
                     get: { setting.selected == indexes.on },
-                    set: { isOn in Task { await model.change(setting, to: isOn ? indexes.on : indexes.off) } }
+                    set: { isOn in
+                        model.log.add(.user, "switch \(setting.name) \(isOn ? "on" : "off")")
+                        Task { await model.change(setting, to: isOn ? indexes.on : indexes.off) }
+                    }
                 )) {
                     look.title
                 }
@@ -175,7 +180,10 @@ private struct SettingRow: View {
                 }
                 Picker(selection: Binding(
                     get: { setting.selected ?? -1 },
-                    set: { index in Task { await model.change(setting, to: index) } }
+                    set: { index in
+                        model.log.add(.user, "pick choice \(index) of \(setting.name)")
+                        Task { await model.change(setting, to: index) }
+                    }
                 )) {
                     ForEach(setting.options, id: \.index) { option in
                         SettingLook.label(option).tag(option.index)
@@ -203,6 +211,7 @@ private struct ClockRow: View {
                 Label("Set", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             } else {
                 Button("Set from iPhone") {
+                    model.log.add(.user, "tap Set from iPhone")
                     Task { await model.setCameraClock() }
                 }
                 .buttonStyle(.action(.secondary))

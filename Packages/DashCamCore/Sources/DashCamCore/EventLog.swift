@@ -12,6 +12,8 @@ public final class EventLog: @unchecked Sendable {
         case net
         /// The video player.
         case play
+        /// What the user did and which screen showed.
+        case user
     }
 
     private let lock = NSLock()
