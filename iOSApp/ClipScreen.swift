@@ -26,6 +26,8 @@ final class ClipPlayer {
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetAllowsCellularAccessKey: false]))
         player = AVPlayer(playerItem: item)
         log.add(.play, "opens \(url.isFileURL ? url.lastPathComponent : url.absoluteString)")
+        let buffering = Pace()
+        let jumps = Pace()
         observations = [
             item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
                 let hasFailed = item.status == .failed
@@ -51,6 +53,11 @@ final class ClipPlayer {
                 let reason = player.reasonForWaitingToPlay.map { ", \($0.rawValue)" } ?? ""
                 log.add(.play, "the player is \(controlName(player.timeControlStatus))\(reason)")
             },
+            item.observe(\.loadedTimeRanges, options: [.new]) { item, _ in
+                guard let range = item.loadedTimeRanges.last?.timeRangeValue, buffering.allows(every: 1) else { return }
+                let end = String(format: "%.1f", CMTimeRangeGetEnd(range).seconds)
+                log.add(.play, "holds the clip up to \(end) s, enough to keep playing: \(item.isPlaybackLikelyToKeepUp)")
+            },
         ]
         let center = NotificationCenter.default
         notices = [
@@ -68,8 +75,9 @@ final class ClipPlayer {
                 log.add(.play, "the playback stalled")
             },
             center.addObserver(forName: .AVPlayerItemTimeJumped, object: item, queue: nil) { notice in
-                guard let item = notice.object as? AVPlayerItem else { return }
-                log.add(.play, "the time jumped to \(item.currentTime().seconds) s")
+                // Dragging the slider sends dozens of these a second.
+                guard let item = notice.object as? AVPlayerItem, jumps.allows(every: 1) else { return }
+                log.add(.play, "the time jumped to \(String(format: "%.1f", item.currentTime().seconds)) s")
             },
             center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: nil) { _ in
                 log.add(.play, "the clip played to its end")
@@ -104,9 +112,28 @@ final class ClipPlayer {
             NotificationCenter.default.removeObserver(notice)
         }
         notices = []
-        log.add(.play, "closes at \(player.currentTime().seconds) s")
+        if let fetched = player.currentItem?.accessLog()?.events.last {
+            let time = String(format: "%.1f", fetched.transferDuration)
+            log.add(.play, "fetched \(fetched.numberOfBytesTransferred) B in \(time) s, \(fetched.numberOfStalls) stalls")
+        }
+        log.add(.play, "closes at \(String(format: "%.1f", player.currentTime().seconds)) s")
         player.pause()
         player.replaceCurrentItem(with: nil)
+    }
+}
+
+/// Lets a line into the log once in a while, from whichever thread asks.
+private final class Pace: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = Date.distantPast
+
+    func allows(every seconds: TimeInterval) -> Bool {
+        lock.withLock {
+            let now = Date()
+            guard now.timeIntervalSince(last) >= seconds else { return false }
+            last = now
+            return true
+        }
     }
 }
 

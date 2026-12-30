@@ -75,9 +75,11 @@ public struct CameraClient: Sendable {
     }
 
     /// The camera's menu: the movie size first, then its items in the camera's order, each with the choice in force.
+    /// A camera that names the movie size among its items as well gets it once, from the list that carries the sizes.
     public func settings() async throws -> [CameraSetting] {
         var settings = try CameraMenu.items(try await fetch(endpoint.commandURL(.menuItems, str: "all")))
         if let sizes = try CameraMenu.movieSizes(try await fetch(endpoint.commandURL(.movieSizes))) {
+            settings.removeAll { $0.command == sizes.command }
             settings.insert(sizes, at: 0)
         }
         let current = try CameraMenu.currentValues(try await fetch(endpoint.commandURL(.currentSettings)))

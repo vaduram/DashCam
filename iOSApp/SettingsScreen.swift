@@ -86,7 +86,9 @@ private struct SettingLook {
 
     static func label(_ option: CameraSetting.Option) -> Text {
         if let size = option.frameSize, let rate = option.frameRate {
-            return Text(verbatim: "\(size.replacingOccurrences(of: "*", with: " × ")), \(rate) fps")
+            // Some cameras give both sides (`3840*2160`), some the height alone (`2160`).
+            let picture = Int(size).map { ClipText.picture(height: $0) } ?? size.replacingOccurrences(of: "*", with: " × ")
+            return Text(verbatim: "\(picture), \(rate) fps")
         }
         let name = option.name.uppercased()
         switch name {

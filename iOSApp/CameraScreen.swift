@@ -44,7 +44,9 @@ struct CameraScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         model.log.add(.user, "tap Log")
-                        path.append(.log)
+                        if path.last != .log {
+                            path.append(.log)
+                        }
                     } label: {
                         Image(systemName: "doc.text")
                     }

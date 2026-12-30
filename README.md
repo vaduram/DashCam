@@ -36,6 +36,12 @@ only while it is on screen.
 The app does not switch the iPhone to the camera's Wi-Fi itself. iOS lets an app do that through the Hotspot
 Configuration capability, which a free Apple developer account does not get.
 
+The camera's Wi-Fi has no internet, and iOS may move the iPhone from it to another network it knows within
+seconds; a car's Wi-Fi did so about ten seconds after every join. Nothing reaches the camera from there. While you
+use the camera, turn Auto-Join off for that network (Settings, Wi-Fi, the network's info button). The app says at
+once when the iPhone is on no Wi-Fi, and each `net` line of the log carries the address the iPhone holds on Wi-Fi:
+on the camera's network it begins with `192.168.1.`.
+
 ## How it talks to the camera
 
 The camera runs the Novatek Wi-Fi command set: `http://192.168.1.254/?custom=1&cmd=<number>` answers in XML, and
@@ -86,8 +92,9 @@ The app writes down what it does, one line per event:
 - a download: its start, every tenth of the file, and at the end the response headers and the bytes that arrived;
 - how a request travelled when that tells something: a new socket with both addresses, the time to connect and
   to the first byte;
-- the video player: its states, the reason it waits, and the entries of its own error and access logs;
-- every change of the iPhone's network;
+- the video player: its states, the reason it waits, how much of the clip it holds, the bytes it fetched, and
+  the entries of its own error and access logs;
+- every change of the iPhone's network, with its address on Wi-Fi;
 - the app's own steps: connecting and leaving, going to the background, the number of files in each folder of
   the card, the camera's menu, and every alert it showed;
 - what you did: every tap on a button, swipe, switch, choice, filter and tab, with the recording it was about,

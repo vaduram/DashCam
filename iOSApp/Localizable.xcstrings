@@ -861,6 +861,16 @@
         }
       }
     },
+    "The iPhone left the camera's Wi-Fi." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone se odpojil od Wi-Fi kamery."
+          }
+        }
+      }
+    },
     "The photo cannot be opened" : {
       "localizations" : {
         "cs" : {

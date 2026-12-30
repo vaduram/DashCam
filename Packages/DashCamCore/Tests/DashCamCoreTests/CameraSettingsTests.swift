@@ -2,6 +2,18 @@
 import Foundation
 import Testing
 
+/// Answers each command with the reply given for its number.
+private struct ScriptedCamera: CameraTransport {
+    let replies: [Int: Data]
+
+    func get(_ url: URL) async throws -> Data {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let number = items.first { $0.name == "cmd" }?.value.flatMap { Int($0) }
+        guard let reply = number.flatMap({ replies[$0] }) else { throw CameraError.unreachable }
+        return reply
+    }
+}
+
 struct CameraSettingsTests {
     /// The sample reply of the NT9666x Wi-Fi Command User Guide, section 5.3.31, shortened to two items.
     private let guideMenu = Data("""
@@ -98,6 +110,35 @@ struct CameraSettingsTests {
         #expect(settings.count == DemoCamera.sampleMenu.count + 1)
         let loop = try #require(settings.first { $0.name == "MOVIE_CYCLIC_REC" })
         #expect(loop.selectedOption?.name == "3MIN")
+    }
+
+    /// The LAMAX T10 names the movie size among its menu items and lists the sizes apart as well.
+    @Test func aMovieSizeListedTwiceShowsOnce() async throws {
+        let menu = Data("""
+            <LIST>
+            <Item><Cmd>2002</Cmd><Name>MOVIE_SIZE</Name><MenuList>
+              <Option><Index>0</Index><Id>3840x2160P30</Id></Option>
+              <Option><Index>1</Index><Id>2560x1440P30</Id></Option>
+            </MenuList></Item>
+            <Item><Cmd>2004</Cmd><Name>MOVIE_WDR</Name><MenuList>
+              <Option><Index>0</Index><Id>OFF</Id></Option>
+              <Option><Index>1</Index><Id>ON</Id></Option>
+            </MenuList></Item>
+            </LIST>
+            """.utf8)
+        let sizes = Data("""
+            <LIST>
+            <Item><Name>3840x2160P30</Name><Index>0</Index><Size>2160</Size><FrameRate>30</FrameRate><Type>1</Type></Item>
+            <Item><Name>2560x1440P30</Name><Index>1</Index><Size>1440</Size><FrameRate>30</FrameRate><Type>1</Type></Item>
+            </LIST>
+            """.utf8)
+        let current = Data("<Function><Cmd>2002</Cmd><Status>1</Status><Cmd>2004</Cmd><Status>1</Status></Function>".utf8)
+        let client = CameraClient(transport: ScriptedCamera(replies: [3031: menu, 3030: sizes, 3014: current]))
+
+        let settings = try await client.settings()
+
+        #expect(settings.map(\.name) == ["MOVIE_SIZE", "MOVIE_WDR"])
+        #expect(settings[0].selectedOption?.frameSize == "1440")
     }
 
     @Test func aChangeIsStoredByTheCamera() async throws {

@@ -6,7 +6,7 @@ import Foundation
 final class CameraLink: @unchecked Sendable {
     /// Seconds a command may stay without an answer. Stopping a recording makes the camera close the clip before
     /// it answers.
-    static let commandTimeout: TimeInterval = 15
+    static let commandTimeout: TimeInterval = 10
     /// Seconds a download may stay without new data.
     static let downloadTimeout: TimeInterval = 30
 

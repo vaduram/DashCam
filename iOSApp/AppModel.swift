@@ -104,9 +104,11 @@ final class AppModel {
     private let library: RecordingLibrary
     private let downloader: FileDownloader
     private let link: CameraLink
-    private let networkWatch: NetworkWatch
+    private var networkWatch: NetworkWatch?
     private var heartbeat: Task<Void, Never>?
     private var thumbnailWorker: Task<Void, Never>?
+    /// Files the camera makes no picture of; asking again would only take its time.
+    private var pictureless: Set<CameraFile.ID> = []
     private var searchAttempt = 0
     private var settingsAttempt = 0
     private var waitingDownloads: [CameraFile] = []
@@ -130,7 +132,6 @@ final class AppModel {
         log.add(.app, "start: DashCam \(version), iOS \(system), demo \(isDemo), camera left out of recording \(mustRestore)")
         self.log = log
         self.logFile = logFile
-        networkWatch = NetworkWatch(log: log)
         self.isDemo = isDemo
         self.client = client
         self.downloader = downloader
@@ -138,6 +139,11 @@ final class AppModel {
         session = CameraSession(client: client, mustRestore: mustRestore)
         library = RecordingLibrary(directory: Self.recordingsDirectory)
         recordingNotRestored = mustRestore
+        networkWatch = NetworkWatch(log: log) { [weak self] in
+            Task { @MainActor in
+                self?.wifiLeft()
+            }
+        }
         reloadStored()
         guard isDemo else { return }
         if screen == "downloads" {
@@ -385,6 +391,7 @@ final class AppModel {
         thumbnailWorker?.cancel()
         thumbnailWorker = nil
         thumbnails = [:]
+        pictureless = []
         settings = []
         settingsState = .closed
         settingInFlight = nil
@@ -406,7 +413,8 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(4))
                 guard let self, !Task.isCancelled else { return }
-                if self.isStreaming {
+                // A clip that plays or downloads occupies the camera, and its own data tell that the camera is there.
+                if self.isStreaming || self.isDownloading {
                     misses = 0
                     continue
                 }
@@ -417,9 +425,9 @@ final class AppModel {
                     return
                 } catch CameraError.unreachable {
                     misses += 1
-                    self.log.add(.app, "the heartbeat got no answer, \(misses) of 3")
-                    if misses == 3 {
-                        self.cameraLost()
+                    self.log.add(.app, "the heartbeat got no answer, \(misses) of 2")
+                    if misses == 2 {
+                        self.cameraLost(saying: String(localized: "The connection to the camera was lost."))
                         return
                     }
                 } catch {
@@ -430,12 +438,19 @@ final class AppModel {
         }
     }
 
-    private func cameraLost() {
+    private func cameraLost(saying text: String) {
         guard connection == .connected else { return }
         stopWork()
         connection = .disconnected
         recordingNotRestored = true
-        message = String(localized: "The connection to the camera was lost.")
+        message = text
+    }
+
+    /// Without a Wi-Fi the camera is out of reach, so the app says so at once and does not wait for the heartbeat.
+    private func wifiLeft() {
+        guard connection == .connected else { return }
+        log.add(.app, "the iPhone is on no Wi-Fi any more; the camera is out of reach")
+        cameraLost(saying: String(localized: "The iPhone left the camera's Wi-Fi."))
     }
 
     // MARK: - Thumbnails
@@ -444,8 +459,8 @@ final class AppModel {
     private func loadThumbnails() {
         thumbnailWorker?.cancel()
         guard connection == .connected, !isStreaming, settingsState == .closed else { return }
-        let files = cameraFiles
-        log.add(.app, "pictures: \(files.filter { thumbnails[$0.id] == nil }.count) of \(files.count) to fetch")
+        let files = cameraFiles.filter { thumbnails[$0.id] == nil && !pictureless.contains($0.id) }
+        log.add(.app, "pictures: \(files.count) of \(cameraFiles.count) to fetch, \(pictureless.count) without one")
         thumbnailWorker = Task { [weak self] in
             for file in files {
                 guard let self, !Task.isCancelled else { return }
@@ -453,11 +468,18 @@ final class AppModel {
                 do {
                     let data = try await self.client.thumbnail(of: file)
                     guard !Task.isCancelled else { return }
-                    self.thumbnails[file.id] = UIImage(data: data)
+                    if let picture = UIImage(data: data) {
+                        self.thumbnails[file.id] = picture
+                    } else {
+                        self.pictureless.insert(file.id)
+                    }
                 } catch CameraError.unreachable {
                     return
+                } catch CameraError.rejected {
+                    // The file keeps its placeholder.
+                    self.pictureless.insert(file.id)
                 } catch {
-                    // A file the camera makes no picture of keeps its placeholder.
+                    // A request cut short is asked again on the next round.
                 }
             }
         }
