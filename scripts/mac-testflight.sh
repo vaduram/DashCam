@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# usage: bash scripts/mac-testflight.sh [team ID]
+# usage: bash scripts/mac-testflight.sh [team ID] [bundle ID]
 # Uploads the newest commit to App Store Connect, where TestFlight offers it to the testers.
-# It runs scripts/mac-update.sh, archives the app and hands the archive to Apple. Apple is reached with the account
+# It runs scripts/mac-update.sh, which takes and keeps the two IDs, archives the app and hands the archive to
+# Apple. The bundle ID has to be the one of the app record in App Store Connect. Apple is reached with the account
 # signed in to Xcode (Settings, Accounts); no password or key passes through this script.
 # The archive lands in Xcode's own folder, so the Organizer lists it as well.
 set -euo pipefail
@@ -27,8 +28,16 @@ archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/DashCam $build
 mkdir -p "$(dirname "$archive")"
 
 echo "Archiving build $build; this takes a few minutes"
-xcodebuild -quiet -project DashCam.xcodeproj -scheme iOSApp -configuration Release \
-	-destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates archive
+said=$(mktemp)
+if ! xcodebuild -quiet -project DashCam.xcodeproj -scheme iOSApp -configuration Release \
+	-destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates archive 2>&1 | tee "$said"
+then
+	if grep -q 'cannot be registered to your development team' "$said"; then
+		echo "Another team holds this bundle ID. Give the one of your app record in App Store Connect (App Information):" >&2
+		echo "bash scripts/mac-testflight.sh <bundle ID>" >&2
+	fi
+	exit 1
+fi
 
 read_archive() {
 	/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:$1" "$archive/Info.plist"

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# usage: bash scripts/mac-update.sh [team ID]
+# usage: bash scripts/mac-update.sh [team ID] [bundle ID]
 # Pulls the current branch when the repository has a remote, then regenerates DashCam.xcodeproj without losing the
-# signing team: a team ID given here wins, else the team picked in Xcode is read from the old project. Either way
-# it is kept in ~/.dashcam-signing, so later runs need no argument.
+# signing: a team ID given here wins, else the team picked in Xcode is read from the old project. A bundle ID given
+# here replaces the one in project.yml, which only one team can register. Both are kept in ~/.dashcam-signing, so
+# later runs need no argument.
 # The build number becomes the number of commits, so an upload from a newer commit carries a higher one.
 # XcodeGen comes from PATH, else ~/xcodegen-dist; if neither exists, the version CI uses is downloaded there.
 set -euo pipefail
@@ -12,21 +13,29 @@ saved="$HOME/.dashcam-signing"
 pbxproj=DashCam.xcodeproj/project.pbxproj
 
 team=""
+bundle=""
 if [ -f "$saved" ]; then
 	team=$(awk -F= '$1 == "team" { print $2 }' "$saved")
+	bundle=$(awk -F= '$1 == "bundle" { print $2 }' "$saved")
 fi
 if [ -f "$pbxproj" ]; then
 	found=$(grep -oE 'DEVELOPMENT_TEAM = "?[A-Z0-9]{10}"?;' "$pbxproj" | head -n 1 | sed -E 's/.* = "?([A-Z0-9]+)"?;/\1/' || true)
 	if [ -n "$found" ]; then team=$found; fi
 fi
-if [ $# -gt 0 ]; then
-	if ! [[ "$1" =~ ^[A-Z0-9]{10}$ ]]; then
-		echo "a team ID is ten capital letters and digits (developer.apple.com/account, Membership details)" >&2
+team_shape='^[A-Z0-9]{10}$'
+bundle_shape='^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'
+for given; do
+	if [[ "$given" =~ $team_shape ]]; then
+		team=$given
+	elif [[ "$given" =~ $bundle_shape ]]; then
+		bundle=$given
+	else
+		echo "\"$given\" is neither a team ID (ten capital letters and digits, developer.apple.com/account," >&2
+		echo "Membership details) nor a bundle ID (like com.example.dashcam)" >&2
 		exit 1
 	fi
-	team=$1
-fi
-printf 'team=%s\n' "$team" > "$saved"
+done
+printf 'team=%s\nbundle=%s\n' "$team" "$bundle" > "$saved"
 
 if [ -n "$(git remote)" ]; then
 	git pull --ff-only
@@ -49,18 +58,25 @@ if [ -z "$xcodegen" ]; then
 fi
 
 build=$(git rev-list --count HEAD)
+if [ -z "$bundle" ]; then
+	bundle=$(awk '$1 == "PRODUCT_BUNDLE_IDENTIFIER:" { print $2; exit }' project.yml)
+fi
 spec=project.local.yml
 sed -e "s/^    DEVELOPMENT_TEAM: \"\"\$/    DEVELOPMENT_TEAM: \"$team\"/" \
-	-e "s/^    CURRENT_PROJECT_VERSION: \"1\"\$/    CURRENT_PROJECT_VERSION: \"$build\"/" project.yml > "$spec"
+	-e "s/^    CURRENT_PROJECT_VERSION: \"1\"\$/    CURRENT_PROJECT_VERSION: \"$build\"/" \
+	-e "s/^\(        PRODUCT_BUNDLE_IDENTIFIER: \).*\$/\1$bundle/" project.yml > "$spec"
 if [ -n "$team" ] && ! grep -q "^    DEVELOPMENT_TEAM: \"$team\"\$" "$spec"; then
 	echo "warning: the team line in project.yml has changed, pick the Team in Xcode again" >&2
 fi
 if ! grep -q "^    CURRENT_PROJECT_VERSION: \"$build\"\$" "$spec"; then
 	echo "warning: the build number line in project.yml has changed, the app keeps the number written there" >&2
 fi
+if ! grep -qxF "        PRODUCT_BUNDLE_IDENTIFIER: $bundle" "$spec"; then
+	echo "warning: the bundle ID line in project.yml has changed, the app keeps the ID written there" >&2
+fi
 "$xcodegen" generate --spec "$spec"
 
-echo "team: ${team:-none}, build: $build"
+echo "team: ${team:-none}, bundle ID: $bundle, build: $build"
 if [ -z "$team" ]; then
 	echo "Give this script your team ID once, or pick your Team in Xcode (target iOSApp, Signing & Capabilities); the next run keeps it."
 fi

@@ -129,14 +129,15 @@ recording never get into it.
 ## Build on a Mac
 
 ```
-bash scripts/mac-update.sh <team ID>
+bash scripts/mac-update.sh <team ID> <bundle ID>
 open DashCam.xcodeproj
 ```
 
-The team ID stands on developer.apple.com/account under Membership details. The script keeps it outside the
-repository, so later runs need no argument; picking the Team in Xcode for the target `iOSApp` (Signing &
-Capabilities) does the same. The team needs a paid Apple Developer Program membership: the app carries the
-Hotspot Configuration capability for joining the camera's Wi-Fi, which a free account cannot sign.
+The team ID stands on developer.apple.com/account under Membership details. A bundle ID can be registered by
+one team only, so a signed build needs one of your own, for example `com.example.dashcam`; without it the
+project keeps `app.dashcam.recordings`. The script keeps both outside the repository, so later runs need no
+argument. The team needs a paid Apple Developer Program membership: the app carries the Hotspot Configuration
+capability for joining the camera's Wi-Fi, which a free account cannot sign.
 
 `-demo` as a launch argument runs the app against a camera in memory; `-screen camera` or `-screen downloads`
 opens that screen.
@@ -153,7 +154,7 @@ password or key is kept for it. The archive also shows in Xcode's Organizer, whe
 hand.
 
 An upload needs Xcode 26 or later, a team with a paid Apple Developer Program membership, and an app record in
-App Store Connect with the bundle ID `app.dashcam.recordings`.
+App Store Connect with the bundle ID the project was given.
 
 The repository carries what App Store Connect asks of an upload:
 
