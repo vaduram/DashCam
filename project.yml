@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # The Apple team ID; pick the team in Xcode, CI builds unsigned.
+    # The Apple team ID; scripts/mac-update.sh fills it in, CI builds unsigned.
     DEVELOPMENT_TEAM: ""
 
 packages:

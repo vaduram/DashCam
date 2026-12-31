@@ -129,13 +129,14 @@ recording never get into it.
 ## Build on a Mac
 
 ```
-bash scripts/mac-update.sh
+bash scripts/mac-update.sh <team ID>
 open DashCam.xcodeproj
 ```
 
-Pick your Team once for the target `iOSApp` (Signing & Capabilities) and run on the iPhone. The script keeps the
-team for the next time. The team needs a paid Apple Developer Program membership: the app carries the Hotspot
-Configuration capability for joining the camera's Wi-Fi, which a free account cannot sign.
+The team ID stands on developer.apple.com/account under Membership details. The script keeps it outside the
+repository, so later runs need no argument; picking the Team in Xcode for the target `iOSApp` (Signing &
+Capabilities) does the same. The team needs a paid Apple Developer Program membership: the app carries the
+Hotspot Configuration capability for joining the camera's Wi-Fi, which a free account cannot sign.
 
 `-demo` as a launch argument runs the app against a camera in memory; `-screen camera` or `-screen downloads`
 opens that screen.

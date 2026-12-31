@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# usage: bash scripts/mac-update.sh
+# usage: bash scripts/mac-update.sh [team ID]
 # Pulls the current branch when the repository has a remote, then regenerates DashCam.xcodeproj without losing the
-# signing team picked in Xcode: the team is read from the old project and kept in ~/.dashcam-signing.
+# signing team: a team ID given here wins, else the team picked in Xcode is read from the old project. Either way
+# it is kept in ~/.dashcam-signing, so later runs need no argument.
 # The build number becomes the number of commits, so an upload from a newer commit carries a higher one.
 # XcodeGen comes from PATH, else ~/xcodegen-dist; if neither exists, the version CI uses is downloaded there.
 set -euo pipefail
@@ -17,6 +18,13 @@ fi
 if [ -f "$pbxproj" ]; then
 	found=$(grep -oE 'DEVELOPMENT_TEAM = "?[A-Z0-9]{10}"?;' "$pbxproj" | head -n 1 | sed -E 's/.* = "?([A-Z0-9]+)"?;/\1/' || true)
 	if [ -n "$found" ]; then team=$found; fi
+fi
+if [ $# -gt 0 ]; then
+	if ! [[ "$1" =~ ^[A-Z0-9]{10}$ ]]; then
+		echo "a team ID is ten capital letters and digits (developer.apple.com/account, Membership details)" >&2
+		exit 1
+	fi
+	team=$1
 fi
 printf 'team=%s\n' "$team" > "$saved"
 
@@ -54,5 +62,5 @@ fi
 
 echo "team: ${team:-none}, build: $build"
 if [ -z "$team" ]; then
-	echo "Pick your Team once in Xcode (target iOSApp, Signing & Capabilities); the next run keeps it."
+	echo "Give this script your team ID once, or pick your Team in Xcode (target iOSApp, Signing & Capabilities); the next run keeps it."
 fi
