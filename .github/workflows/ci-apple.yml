@@ -63,6 +63,13 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
 
+      # App Store Connect refuses an upload that lacks either of the two.
+      - name: Check the icon and the privacy manifest
+        run: |
+          app=build/Build/Products/Debug-iphonesimulator/iOSApp.app
+          test -f "$app/PrivacyInfo.xcprivacy"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$app/Info.plist")" = AppIcon
+
       - name: Screenshots (${{ env.LANGUAGE }}, ${{ env.APPEARANCE }})
         run: |
           mkdir -p shots

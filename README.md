@@ -118,6 +118,7 @@ they began, and the addresses on the camera's Wi-Fi; nothing of a recording's co
   Pure Swift, no UI.
 - `iOSApp`: the SwiftUI app, the network transport and the downloader.
 - `project.yml`: the Xcode project is generated from it with XcodeGen and is not in the repository.
+- `design`: the drawing of the app icon and the script that renders it.
 
 ## Build on a Mac
 
@@ -131,6 +132,22 @@ team for the next time.
 
 `-demo` as a launch argument runs the app against a camera in memory; `-screen camera` or `-screen downloads`
 opens that screen.
+
+## TestFlight
+
+The repository carries what App Store Connect asks of an upload:
+
+- the app icon (`design/icon.svg`, rendered to `iOSApp/Assets.xcassets`);
+- `iOSApp/PrivacyInfo.xcprivacy`: the app collects no data, and it names the two kinds of system calls Apple
+  wants a reason for, the dates and sizes of files in the app's own folders and the app's own settings;
+- the statement that the app has no encryption of its own (`ITSAppUsesNonExemptEncryption`);
+- a build number that rises by itself: `scripts/mac-update.sh` sets it to the number of commits. App Store
+  Connect refuses a build number it already holds, so every upload needs a new commit. The first line of the
+  log names the build.
+
+An upload needs Xcode 26 or later, a team with a paid Apple Developer Program membership, and an app record in
+App Store Connect with the bundle ID `app.dashcam.recordings`. In Xcode choose the destination Any iOS Device,
+then Product, Archive, and Distribute App in the Organizer.
 
 ## Tests
 

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="glow" cx="512" cy="96" r="1040" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1B3A32"/>
+      <stop offset="0.55" stop-color="#101A1A"/>
+      <stop offset="1" stop-color="#0A0F0F"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- The mount on the windscreen -->
+  <rect x="446" y="208" width="132" height="150" rx="34" fill="#2FB58B"/>
+  <!-- The camera's body -->
+  <rect x="172" y="304" width="680" height="452" rx="112" fill="#45E3B0"/>
+  <!-- The lens -->
+  <circle cx="512" cy="530" r="168" fill="#0A0F0F"/>
+  <circle cx="512" cy="530" r="104" fill="#1B2626"/>
+  <circle cx="470" cy="488" r="30" fill="#45E3B0"/>
+  <!-- The recording light -->
+  <circle cx="752" cy="396" r="24" fill="#0A0F0F"/>
+</svg>

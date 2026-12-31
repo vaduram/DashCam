@@ -2,6 +2,7 @@
 # usage: bash scripts/mac-update.sh
 # Pulls the current branch when the repository has a remote, then regenerates DashCam.xcodeproj without losing the
 # signing team picked in Xcode: the team is read from the old project and kept in ~/.dashcam-signing.
+# The build number becomes the number of commits, so an upload from a newer commit carries a higher one.
 # XcodeGen comes from PATH, else ~/xcodegen-dist; if neither exists, the version CI uses is downloaded there.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -39,17 +40,19 @@ if [ -z "$xcodegen" ]; then
 	fi
 fi
 
-spec=project.yml
-if [ -n "$team" ]; then
-	spec=project.local.yml
-	sed -e "s/^    DEVELOPMENT_TEAM: \"\"\$/    DEVELOPMENT_TEAM: \"$team\"/" project.yml > "$spec"
-	if ! grep -q "^    DEVELOPMENT_TEAM: \"$team\"\$" "$spec"; then
-		echo "warning: the team line in project.yml has changed, pick the Team in Xcode again" >&2
-	fi
+build=$(git rev-list --count HEAD)
+spec=project.local.yml
+sed -e "s/^    DEVELOPMENT_TEAM: \"\"\$/    DEVELOPMENT_TEAM: \"$team\"/" \
+	-e "s/^    CURRENT_PROJECT_VERSION: \"1\"\$/    CURRENT_PROJECT_VERSION: \"$build\"/" project.yml > "$spec"
+if [ -n "$team" ] && ! grep -q "^    DEVELOPMENT_TEAM: \"$team\"\$" "$spec"; then
+	echo "warning: the team line in project.yml has changed, pick the Team in Xcode again" >&2
+fi
+if ! grep -q "^    CURRENT_PROJECT_VERSION: \"$build\"\$" "$spec"; then
+	echo "warning: the build number line in project.yml has changed, the app keeps the number written there" >&2
 fi
 "$xcodegen" generate --spec "$spec"
 
-echo "team: ${team:-none}"
+echo "team: ${team:-none}, build: $build"
 if [ -z "$team" ]; then
 	echo "Pick your Team once in Xcode (target iOSApp, Signing & Capabilities); the next run keeps it."
 fi

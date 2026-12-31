@@ -128,8 +128,9 @@ final class AppModel {
         // Set while the camera is out of recording, so that a run which was killed in that state is noticed.
         let mustRestore = !isDemo && UserDefaults.standard.bool(forKey: Self.mustRestoreKey)
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
         let system = ProcessInfo.processInfo.operatingSystemVersionString
-        log.add(.app, "start: DashCam \(version), iOS \(system), demo \(isDemo), camera left out of recording \(mustRestore)")
+        log.add(.app, "start: DashCam \(version) (\(build)), iOS \(system), demo \(isDemo), camera left out of recording \(mustRestore)")
         self.log = log
         self.logFile = logFile
         self.isDemo = isDemo
