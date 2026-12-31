@@ -143,6 +143,18 @@ opens that screen.
 
 ## TestFlight
 
+```
+bash scripts/mac-testflight.sh
+```
+
+The script pulls and regenerates the project as `scripts/mac-update.sh` does, archives the app and uploads the
+archive to App Store Connect. It reaches Apple with the account signed in to Xcode (Settings, Accounts), so no
+password or key is kept for it. The archive also shows in Xcode's Organizer, where Distribute App uploads it by
+hand.
+
+An upload needs Xcode 26 or later, a team with a paid Apple Developer Program membership, and an app record in
+App Store Connect with the bundle ID `app.dashcam.recordings`.
+
 The repository carries what App Store Connect asks of an upload:
 
 - the app icon (`design/icon.svg`, rendered to `iOSApp/Assets.xcassets`);
@@ -152,10 +164,6 @@ The repository carries what App Store Connect asks of an upload:
 - a build number that rises by itself: `scripts/mac-update.sh` sets it to the number of commits. App Store
   Connect refuses a build number it already holds, so every upload needs a new commit. The first line of the
   log names the build.
-
-An upload needs Xcode 26 or later, a team with a paid Apple Developer Program membership, and an app record in
-App Store Connect with the bundle ID `app.dashcam.recordings`. In Xcode choose the destination Any iOS Device,
-then Product, Archive, and Distribute App in the Organizer.
 
 ## Tests
 
