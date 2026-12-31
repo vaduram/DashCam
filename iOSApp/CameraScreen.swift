@@ -6,6 +6,7 @@ struct CameraScreen: View {
         case clip(CameraFile)
         case settings
         case log
+        case wifi
     }
 
     @Environment(AppModel.self) private var model
@@ -16,7 +17,7 @@ struct CameraScreen: View {
             Group {
                 switch model.connection {
                 case .disconnected:
-                    ConnectView()
+                    ConnectView(path: $path)
                 case .searching:
                     SearchingView()
                 case .connecting:
@@ -38,6 +39,8 @@ struct CameraScreen: View {
                     SettingsScreen()
                 case .log:
                     LogScreen()
+                case .wifi:
+                    WiFiScreen()
                 }
             }
             .toolbar {
@@ -65,6 +68,7 @@ struct CameraScreen: View {
 
 private struct ConnectView: View {
     @Environment(AppModel.self) private var model
+    @Binding var path: [CameraScreen.Route]
 
     var body: some View {
         ScrollView {
@@ -90,9 +94,36 @@ private struct ConnectView: View {
                 }
                 Card {
                     Step(number: 1, title: "Turn on Wi-Fi on the camera", hint: "Hold the Up button.")
-                    Step(number: 2, title: "Join the camera's Wi-Fi on the iPhone")
-                    Step(number: 3, title: "Tap Connect")
+                    if model.cameraWiFi == nil {
+                        Step(number: 2, title: "Join the camera's Wi-Fi on the iPhone")
+                        Step(number: 3, title: "Tap Connect")
+                    } else {
+                        Step(number: 2, title: "Tap Connect", hint: "The iPhone joins the camera's Wi-Fi by itself.")
+                    }
                 }
+                Button {
+                    model.log.add(.user, "tap Camera's Wi-Fi")
+                    path.append(.wifi)
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile(systemImage: "wifi.router")
+                        Text("Camera's Wi-Fi")
+                        Spacer(minLength: 8)
+                        Group {
+                            if let name = model.cameraWiFi?.name {
+                                Text(verbatim: name).lineLimit(1)
+                            } else {
+                                Text("Not set")
+                            }
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                        }
+                        .foregroundStyle(Theme.secondary)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 54)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Corner.row, style: .continuous))
+                }
+                .buttonStyle(.press)
                 Button {
                     model.log.add(.user, "tap Connect")
                     Task { await model.connect() }
@@ -116,7 +147,13 @@ private struct SearchingView: View {
     var body: some View {
         VStack(spacing: 14) {
             WaitingView(text: "Looking for the camera…")
-            QuietLine("Join the camera's Wi-Fi on the iPhone. The app carries on by itself.", systemImage: "wifi")
+            if model.wifiJoinFailed {
+                QuietLine("The iPhone did not join the camera's Wi-Fi. Join it in Settings.", systemImage: "wifi.exclamationmark")
+            } else if model.cameraWiFi != nil {
+                QuietLine("The iPhone is joining the camera's Wi-Fi.", systemImage: "wifi")
+            } else {
+                QuietLine("Join the camera's Wi-Fi on the iPhone. The app carries on by itself.", systemImage: "wifi")
+            }
             if model.searchIsLong {
                 QuietLine("Still nothing? Allow DashCam in Settings, Privacy & Security, Local Network.", systemImage: "lock.shield")
             }

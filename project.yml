@@ -50,6 +50,11 @@ targets:
         # Documents/Recordings shows up in the Files app under "On My iPhone".
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+    entitlements:
+      path: iOSApp/iOSApp.entitlements
+      properties:
+        # Connect asks iOS to join the camera's Wi-Fi. A free Apple developer account cannot sign this.
+        com.apple.developer.networking.HotspotConfiguration: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.dashcam.recordings

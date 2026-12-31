@@ -67,6 +67,10 @@ final class AppModel {
             }
         }
     }
+    /// The camera's Wi-Fi as the user typed it in; Connect asks iOS to join it.
+    private(set) var cameraWiFi: CameraWiFi?
+    /// iOS did not join that Wi-Fi during this search.
+    private(set) var wifiJoinFailed = false
     private(set) var cameraFiles: [CameraFile] = []
     private(set) var stored: [StoredRecording] = []
     private(set) var transfers: [CameraFile.ID: Transfer] = [:]
@@ -110,6 +114,7 @@ final class AppModel {
     /// Files the camera makes no picture of; asking again would only take its time.
     private var pictureless: Set<CameraFile.ID> = []
     private var searchAttempt = 0
+    private var joinAttempt = 0
     private var settingsAttempt = 0
     private var waitingDownloads: [CameraFile] = []
     private var downloadWorker: Task<Void, Never>?
@@ -140,6 +145,9 @@ final class AppModel {
         session = CameraSession(client: client, mustRestore: mustRestore)
         library = RecordingLibrary(directory: Self.recordingsDirectory)
         recordingNotRestored = mustRestore
+        let wifi = isDemo ? nil : CameraWiFiStore.load()
+        cameraWiFi = wifi
+        log.add(.app, "the camera's Wi-Fi kept in the app: \(wifi?.name ?? "none")")
         networkWatch = NetworkWatch(log: log) { [weak self] in
             Task { @MainActor in
                 self?.wifiLeft()
@@ -169,6 +177,7 @@ final class AppModel {
             return
         }
         connection = .searching
+        joinWiFi()
         guard await findCamera(), connection == .searching else { return }
         connection = .connecting
         remember(mustRestore: true)
@@ -284,6 +293,7 @@ final class AppModel {
         stopWork()
         await leaveCamera()
         connection = .disconnected
+        leaveWiFi()
     }
 
     /// Leaving the app must not leave the camera idle: it gets the time the system grants a background task.
@@ -320,11 +330,84 @@ final class AppModel {
             return
         }
         connection = .leaving
+        await returnToCamera()
         let failure = await leaveCamera()
         connection = .disconnected
+        leaveWiFi()
         if let failure {
             message = Self.text(for: failure)
         }
+    }
+
+    // MARK: - The camera's Wi-Fi
+
+    func save(_ wifi: CameraWiFi) {
+        guard wifi.isUsable else {
+            skip("saving a Wi-Fi with a name or a password of a wrong length")
+            return
+        }
+        guard isDemo || CameraWiFiStore.save(wifi) else {
+            log.add(.app, "the keychain did not take the Wi-Fi's password")
+            message = String(localized: "The iPhone could not store the password.")
+            return
+        }
+        cameraWiFi = wifi
+        log.add(.app, "the camera's Wi-Fi is \(wifi.name) now; Connect joins it")
+    }
+
+    func forgetWiFi() {
+        guard connection == .disconnected, let wifi = cameraWiFi else {
+            skip("forgetting the camera's Wi-Fi")
+            return
+        }
+        if !isDemo {
+            CameraWiFiStore.forget()
+            CameraWiFiStore.leave(wifi)
+        }
+        cameraWiFi = nil
+        log.add(.app, "the camera's Wi-Fi \(wifi.name) is forgotten; Connect waits for a join in Settings")
+    }
+
+    /// Runs beside the search: iOS answers before the join is over, so only the camera's reply tells that it worked.
+    private func joinWiFi() {
+        wifiJoinFailed = false
+        joinAttempt += 1
+        guard !isDemo, let wifi = cameraWiFi else { return }
+        let attempt = joinAttempt
+        log.add(.net, "asks iOS to join the Wi-Fi \(wifi.name)")
+        Task {
+            switch await CameraWiFiStore.join(wifi) {
+            case .accepted:
+                log.add(.net, "iOS took the request to join \(wifi.name)")
+            case .declined:
+                log.add(.user, "said no to joining \(wifi.name)")
+            case .failed(let reason):
+                log.add(.net, "iOS did not join \(wifi.name): \(reason)")
+                if attempt == joinAttempt, connection == .searching {
+                    wifiJoinFailed = true
+                }
+            }
+        }
+    }
+
+    /// The recording cannot be started from another network, so iOS is asked to go back to the camera's first,
+    /// and the camera gets a moment to answer there.
+    private func returnToCamera() async {
+        guard !isDemo, let wifi = cameraWiFi else { return }
+        log.add(.net, "asks iOS to join the Wi-Fi \(wifi.name) before starting the recording")
+        let result = await CameraWiFiStore.join(wifi)
+        log.add(.net, "iOS answered the request to join \(wifi.name): \(result)")
+        guard result == .accepted else { return }
+        for _ in 0..<4 {
+            if await cameraAnswers(within: 3) { return }
+        }
+    }
+
+    /// Once the camera records again the iPhone may go back to its usual network; until then it has to stay in reach.
+    private func leaveWiFi() {
+        guard !isDemo, !recordingNotRestored, let wifi = cameraWiFi else { return }
+        log.add(.net, "takes the iPhone off the Wi-Fi \(wifi.name)")
+        CameraWiFiStore.leave(wifi)
     }
 
     /// Tells the user about `error` and writes it into the log as the system knows it.

@@ -61,6 +61,16 @@
         }
       }
     },
+    "Camera's Wi-Fi" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi kamery"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "cs" : {
@@ -237,6 +247,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Firmware"
+          }
+        }
+      }
+    },
+    "Forget this Wi-Fi" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapomenout tuto Wi-Fi"
           }
         }
       }
@@ -421,6 +441,16 @@
         }
       }
     },
+    "Not set" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenastaveno"
+          }
+        }
+      }
+    },
     "Nothing downloaded yet" : {
       "localizations" : {
         "cs" : {
@@ -477,6 +507,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parkování"
+          }
+        }
+      }
+    },
+    "Password" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heslo"
           }
         }
       }
@@ -577,6 +617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rozlišení"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uložit"
           }
         }
       }
@@ -811,6 +861,16 @@
         }
       }
     },
+    "The camera's display shows both. Connect then joins the Wi-Fi by itself." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obojí ukazuje displej kamery. Tlačítko Připojit se pak připojí samo."
+          }
+        }
+      }
+    },
     "The connection to the camera was lost." : {
       "localizations" : {
         "cs" : {
@@ -857,6 +917,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stahování se přerušilo po %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "The iPhone could not store the password." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone heslo neuložil."
+          }
+        }
+      }
+    },
+    "The iPhone did not join the camera's Wi-Fi. Join it in Settings." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone se k Wi-Fi kamery nepřipojil. Připoj ho v Nastavení."
+          }
+        }
+      }
+    },
+    "The iPhone is joining the camera's Wi-Fi." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone se připojuje k Wi-Fi kamery."
+          }
+        }
+      }
+    },
+    "The iPhone joins the camera's Wi-Fi by itself." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone se k Wi-Fi kamery připojí sám."
           }
         }
       }
@@ -957,6 +1057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Čeká na stažení"
+          }
+        }
+      }
+    },
+    "Wi-Fi name" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Název Wi-Fi"
           }
         }
       }

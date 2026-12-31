@@ -15,7 +15,7 @@ const svg = readFileSync(svgPath, 'utf8');
 writeFileSync(html, `<!doctype html><html><head><style>html,body{margin:0;padding:0;background:#0A0F0F;overflow:hidden}svg{display:block;width:${size}px;height:${size}px}</style></head><body>${svg}</body></html>`);
 const profile = path.join(dir, 'profile');
 mkdirSync(profile, { recursive: true });
-const port = 9347;
+const port = 9351;
 const edge = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
   '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', '--no-first-run', 'about:blank'
 ], { stdio: 'ignore' });

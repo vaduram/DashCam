@@ -33,8 +33,12 @@ Connect asks the camera until it answers, so the iPhone may join the camera's Wi
 from Control Center too. The question it repeats (`cmd=2016`) changes nothing on the camera, and the app goes on
 only while it is on screen.
 
-The app does not switch the iPhone to the camera's Wi-Fi itself. iOS lets an app do that through the Hotspot
-Configuration capability, which a free Apple developer account does not get.
+With the name and the password of the camera's Wi-Fi typed in once (Camera's Wi-Fi on the Camera tab), Connect
+asks iOS to join that network, and iOS may ask you first. Start recording does the same before it reaches for
+the camera. What iOS answers tells only that it took the request, so the app goes by the camera's reply. The
+network is the app's for the time it is on screen: iOS drops it once the app has been away for a while and
+never joins it on its own, and the app takes the iPhone off it after Done, when the camera records again. The
+password lies in the keychain. Without a saved Wi-Fi you join the camera's network in Settings yourself.
 
 The camera's Wi-Fi has no internet, and iOS may move the iPhone from it to another network it knows within
 seconds; a car's Wi-Fi did so about ten seconds after every join. Nothing reaches the camera from there. While you
@@ -94,7 +98,8 @@ The app writes down what it does, one line per event:
   to the first byte;
 - the video player: its states, the reason it waits, how much of the clip it holds, the bytes it fetched, and
   the entries of its own error and access logs;
-- every change of the iPhone's network, with its address on Wi-Fi;
+- every change of the iPhone's network, with its address on Wi-Fi, and every request to iOS to join the
+  camera's Wi-Fi with its answer;
 - the app's own steps: connecting and leaving, going to the background, the number of files in each folder of
   the card, the camera's menu, and every alert it showed;
 - what you did: every tap on a button, swipe, switch, choice, filter and tab, with the recording it was about,
@@ -110,7 +115,8 @@ button there sends it as a text file.
 
 The log is `Library/Caches/DashCam-log.txt`, outside the Files app and the iCloud backup. It holds the newest
 10 000 lines and leaves the phone only when you share it. It names the recordings, whose names carry the time
-they began, and the addresses on the camera's Wi-Fi; nothing of a recording's content gets into it.
+they began, the addresses on the camera's Wi-Fi and that Wi-Fi's name; its password and the content of a
+recording never get into it.
 
 ## Layout
 
@@ -128,7 +134,8 @@ open DashCam.xcodeproj
 ```
 
 Pick your Team once for the target `iOSApp` (Signing & Capabilities) and run on the iPhone. The script keeps the
-team for the next time.
+team for the next time. The team needs a paid Apple Developer Program membership: the app carries the Hotspot
+Configuration capability for joining the camera's Wi-Fi, which a free account cannot sign.
 
 `-demo` as a launch argument runs the app against a camera in memory; `-screen camera` or `-screen downloads`
 opens that screen.
@@ -181,6 +188,10 @@ failure.
     once you allow it.
 11. Connect tapped while the iPhone is on another Wi-Fi or on none: the app keeps looking, and lists the
     recordings a few seconds after the iPhone joins the camera's Wi-Fi.
+12. With the camera's Wi-Fi saved in the app, Connect moves the iPhone to it, and Done moves it back to its
+    usual network.
+13. With the iPhone off the camera's Wi-Fi and the warning that the camera may not be recording on screen,
+    Start recording joins the Wi-Fi again and starts the recording.
 
 By Novatek's guide the camera's file server also answers a browser: `http://192.168.1.254` in Safari, on the
 camera's Wi-Fi, should list the card (not tried on the T10). A clip that plays there shows that the camera hands

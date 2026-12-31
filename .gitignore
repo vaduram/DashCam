@@ -3,6 +3,7 @@
 # project.yml with the local signing team, written by scripts/mac-update.sh
 project.local.yml
 iOSApp/Info.plist
+iOSApp/iOSApp.entitlements
 
 # Build output
 build/
